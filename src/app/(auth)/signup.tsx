@@ -27,8 +27,20 @@ function formatDobInput(text: string) {
   return `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6)}`;
 }
 
+/** Formats a 9-digit number with a 2-digit area code or a 10-digit number with 3. */
+function formatPhoneInput(text: string) {
+  const d = text.replace(/\D/g, '').slice(0, 10);
+  const areaCodeLength = d.length === 10 ? 3 : 2;
+  if (d.length <= areaCodeLength) return `(${d}`;
+  const areaCode = d.slice(0, areaCodeLength);
+  const localNumber = d.slice(areaCodeLength);
+  if (localNumber.length <= 3) return `(${areaCode})-${localNumber}`;
+  return `(${areaCode})-${localNumber.slice(0, 3)}-${localNumber.slice(3)}`;
+}
+
 // Require the date-of-birth text to use YYYY-MM-DD.
 const DOB_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+const PHONE_PATTERN = /^\(\d{2,3}\)-\d{3}-\d{4}$/;
 
 // Render the patient signup form and validate its input.
 export default function SignupScreen() {
@@ -57,7 +69,7 @@ export default function SignupScreen() {
   function validate() {
     if (!firstName.trim() || !lastName.trim()) return 'Enter your first and last name';
     if (!EMAIL_PATTERN.test(emailAddress.trim())) return 'Enter a valid email address';
-    if (phoneNumber.trim().length < 7) return 'Enter a valid phone number';
+    if (!PHONE_PATTERN.test(phoneNumber.trim())) return 'Enter a valid phone number';
     if (!DOB_PATTERN.test(dateOfBirth.trim())) return 'Enter your date of birth as YYYY-MM-DD';
     if (password.length < 8) return 'Password must be at least 8 characters';
     if (password !== confirmPassword) return "Passwords don't match";
@@ -111,8 +123,11 @@ export default function SignupScreen() {
         <TextField
           label="Phone number"
           value={phoneNumber}
-          onChangeText={setPhoneNumber}
+          onChangeText={(t) => setPhoneNumber(formatPhoneInput(t))}
+          placeholder="(12)-345-6789 or (868)-123-4567"
+          hint="Type 9 digits for a 2-digit area code or 10 for a 3-digit area code; brackets and dashes are added for you."
           keyboardType="phone-pad"
+          maxLength={14}
           autoComplete="tel"
           textContentType="telephoneNumber"
         />
