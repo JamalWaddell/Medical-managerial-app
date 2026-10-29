@@ -12,6 +12,7 @@ export default function AppLayout() {
       <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
       <Stack.Screen name="book" options={{ title: 'Book Appointment' }} />
       <Stack.Screen name="appointment/[id]" options={{ title: 'Appointment' }} />
+      <Stack.Screen name="messages" options={{ title: 'Chat' }} />
       <Stack.Screen name="reschedule/[id]" options={{ title: 'Reschedule' }} />
       <Stack.Screen name="medicalRecords" options={{ title: 'Medical Records' }} />
       <Stack.Screen name="prescriptionDetails" options={{ title: 'Medication Details' }} />

@@ -132,6 +132,7 @@ export default function AppointmentsScreen() {
         </View>
       ) : null}
 
+{/*Shows error message*/}
       {error ? (
         <View style={styles.gap}>
           <ThemedText themeColor="danger">{error}</ThemedText>

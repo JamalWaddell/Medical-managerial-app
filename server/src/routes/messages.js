@@ -1,12 +1,12 @@
 import { Router } from "express";
 import { ObjectId } from "mongodb";
 import { z } from "zod";
-import { messages, users } from "../db.js";
+import { appointments, medicalRecords, messages } from "../db.js";
 import { requireAuth, requireRole } from "../middleware.js";
-import { httpError } from "../slots.js";
+import { httpError, isPast } from "../slots.js";
 
 /* ********************************************************
-          Messaging routes for patients and staff  
+       Appointment chat routes for patients and staff
    ******************************************************** */
 
 const router = Router();
@@ -14,61 +14,130 @@ const router = Router();
 // All routes in this file require the user to be authenticated and either a patient or staff member.
 router.use(requireAuth, requireRole("patient", "staff"));
 
-async function ensurePatientAndStaff(patientId, staffId) {
-  const [patient, staff] = await Promise.all([
-    users().findOne({ _id: patientId, role: "patient" }),
-    users().findOne({ _id: staffId, role: "staff", isActive: { $ne: false } }),
-  ]);
-  if (!patient) throw httpError(404, "Patient not found");
-  if (!staff) throw httpError(404, "Medical staff member not found");
+async function loadChatAppointment(appointmentId, user) {
+  if (!ObjectId.isValid(appointmentId)) throw httpError(404, "Conversation not found");
+  const participantField = user.role === "patient" ? "patientId" : "staffId";
+  const appointment = await appointments().findOne({
+    _id: new ObjectId(appointmentId),
+    [participantField]: user._id,
+    status: { $in: ["approved", "completed"] },
+  });
+  if (!appointment) throw httpError(404, "Conversation not found");
+  return appointment;
 }
 
-// GET /messages: list messages for the authenticated user, optionally filtered by the other participant (staff or patient).
+function isChatClosed(appointment) {
+  return Boolean(appointment.chatClosedAt || appointment.chatClosedBy?.length);
+}
+
+async function canCloseChat(appointment) {
+  if (isPast(appointment.date, appointment.time) || appointment.status === "completed") return true;
+  return Boolean(await medicalRecords().findOne({ appointmentId: appointment._id }, { projection: { _id: 1 } }));
+}
+
+// GET /messages/conversations: list appointment chats available to the authenticated user.
+router.get("/conversations", async (req, res, next) => {
+  try {
+    const participantField = req.user.role === "patient" ? "patientId" : "staffId";
+    const rows = await appointments()
+      .aggregate([
+        { $match: { [participantField]: req.user._id, status: { $in: ["approved", "completed"] } } },
+        { $sort: { date: -1, time: -1 } },
+        { $lookup: { from: "users", localField: "patientId", foreignField: "_id", as: "patient" } },
+        { $unwind: "$patient" },
+        { $lookup: { from: "users", localField: "staffId", foreignField: "_id", as: "staff" } },
+        { $unwind: "$staff" },
+      ])
+      .toArray();
+
+    const conversations = await Promise.all(rows.map(async (appointment) => {
+      const lastMessage = await messages()
+        .findOne(
+          { appointmentId: appointment._id, deletedBy: { $ne: req.user._id } },
+          { sort: { sentDateTime: -1 } },
+        );
+      return {
+        appointmentId: appointment._id.toString(),
+        date: appointment.date,
+        time: appointment.time,
+        status: appointment.status,
+        reason: appointment.reason,
+        closed: isChatClosed(appointment),
+        canClose: await canCloseChat(appointment),
+        patient: {
+          id: appointment.patient._id.toString(),
+          firstName: appointment.patient.firstName,
+          lastName: appointment.patient.lastName,
+          phoneNumber: appointment.patient.phoneNumber,
+        },
+        staff: {
+          id: appointment.staff._id.toString(),
+          firstName: appointment.staff.firstName,
+          lastName: appointment.staff.lastName,
+          staffRole: appointment.staff.staffRole,
+          phoneNumber: appointment.staff.phoneNumber,
+        },
+        lastMessage: lastMessage?.messageContent ?? null,
+      };
+    }));
+    res.json({ conversations });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// GET /messages: list messages for the authenticated user and optional appointment.
 router.get("/", async (req, res, next) => {
   try {
     const filter = {
       [req.user.role === "patient" ? "patientId" : "staffId"]: req.user._id,
       deletedBy: { $ne: req.user._id },
     };
-    const counterpart = req.user.role === "patient" ? req.query.staffId : req.query.patientId;
-    if (typeof counterpart === "string") {
-      if (!ObjectId.isValid(counterpart)) throw httpError(400, "Invalid conversation participant ID");
-      filter[req.user.role === "patient" ? "staffId" : "patientId"] = new ObjectId(counterpart);
+    if (typeof req.query.appointmentId === "string") {
+      const appointment = await loadChatAppointment(req.query.appointmentId, req.user);
+      filter.appointmentId = appointment._id;
+    } else {
+      const counterpart = req.user.role === "patient" ? req.query.staffId : req.query.patientId;
+      if (typeof counterpart === "string") {
+        if (!ObjectId.isValid(counterpart)) throw httpError(400, "Invalid conversation participant ID");
+        filter[req.user.role === "patient" ? "staffId" : "patientId"] = new ObjectId(counterpart);
+      }
     }
     const result = await messages().find(filter).sort({ sentDateTime: 1 }).toArray();
-    res.json({ messages: result });
+    res.json({
+      messages: result.map((message) => ({
+        id: message._id.toString(),
+        appointmentId: message.appointmentId?.toString() ?? null,
+        patientId: message.patientId.toString(),
+        staffId: message.staffId.toString(),
+        senderId: message.senderId.toString(),
+        messageContent: message.messageContent,
+        sentDateTime: message.sentDateTime,
+        messageStatus: message.messageStatus,
+      })),
+    });
   } catch (err) {
     next(err);
   }
 });
 
-// POST /messages: send a new message from the authenticated user to a patient or staff member, depending on the sender's role.
+// POST /messages: send a text message in an appointment conversation.
 router.post("/", async (req, res, next) => {
   try {
     const body = z.object({
-      patientId: z.string().refine(ObjectId.isValid).optional(),
-      staffId: z.string().refine(ObjectId.isValid).optional(),
+      appointmentId: z.string().refine(ObjectId.isValid),
       messageContent: z.string().trim().min(1).max(5000),
     }).parse(req.body);
 
-    let patientId;
-    let staffId;
-    if (req.user.role === "patient") {
-      if (!body.staffId) throw httpError(400, "Choose a medical staff member");
-      patientId = req.user._id;
-      staffId = new ObjectId(body.staffId);
-    } else if (req.user.role === "staff") {
-      if (!body.patientId) throw httpError(400, "Choose a patient");
-      patientId = new ObjectId(body.patientId);
-      staffId = req.user._id;
-    } else {
-      throw httpError(403, "Administrators cannot send patient messages");
+    const appointment = await loadChatAppointment(body.appointmentId, req.user);
+    if (isChatClosed(appointment)) {
+      throw httpError(403, "This chat is closed and can no longer receive messages");
     }
 
-    await ensurePatientAndStaff(patientId, staffId);
     const message = {
-      patientId,
-      staffId,
+      patientId: appointment.patientId,
+      staffId: appointment.staffId,
+      appointmentId: appointment._id,
       senderId: req.user._id,
       messageContent: body.messageContent,
       sentDateTime: new Date(),
@@ -76,7 +145,38 @@ router.post("/", async (req, res, next) => {
       deletedBy: [],
     };
     const { insertedId } = await messages().insertOne(message);
-    res.status(201).json({ message: { ...message, id: insertedId.toString() } });
+    res.status(201).json({
+      message: {
+        id: insertedId.toString(),
+        appointmentId: message.appointmentId?.toString() ?? null,
+        patientId: message.patientId.toString(),
+        staffId: message.staffId.toString(),
+        senderId: message.senderId.toString(),
+        messageContent: message.messageContent,
+        sentDateTime: message.sentDateTime,
+        messageStatus: message.messageStatus,
+      },
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// POST /messages/conversations/:appointmentId/close: close the conversation for both participants.
+router.post("/conversations/:appointmentId/close", async (req, res, next) => {
+  try {
+    const appointment = await loadChatAppointment(req.params.appointmentId, req.user);
+    if (!isChatClosed(appointment) && !(await canCloseChat(appointment))) {
+      throw httpError(400, "Chats can be closed after the appointment date or medical record completion");
+    }
+    await appointments().updateOne(
+      { _id: appointment._id },
+      {
+        $set: { chatClosedAt: appointment.chatClosedAt ?? new Date() },
+        $addToSet: { chatClosedBy: req.user._id },
+      },
+    );
+    res.json({ closed: true });
   } catch (err) {
     next(err);
   }

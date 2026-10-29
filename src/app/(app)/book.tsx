@@ -66,6 +66,7 @@ export default function BookAppointmentScreen() {
 
   return (
     <Screen>
+      {/*Booking Screen */}
       <View style={styles.section}>
         <ThemedText type="smallBold">Who would you like to see?</ThemedText>
         {staff === null && !error ? (

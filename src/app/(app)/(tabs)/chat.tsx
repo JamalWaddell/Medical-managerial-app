@@ -1,39 +1,32 @@
-import { useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { SymbolView } from 'expo-symbols';
+import { Pressable, StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Button } from '@/components/ui/button';
 import { Screen } from '@/components/ui/screen';
-import { StatusBadge } from '@/components/ui/status-badge';
 import { Spacing } from '@/constants/theme';
 import { useAuth } from '@/context/auth';
-import { api, errorMessage, type Appointment } from '@/lib/api';
+import { useTheme } from '@/hooks/use-theme';
+import { api, errorMessage, type ChatConversation } from '@/lib/api';
 import { formatDate, formatTime, staffTitle } from '@/lib/format';
 
-/* **********************************************
-    Chat Screen/Approved Appointment Contacts
-   ********************************************** */
-
-// Show approved appointment contacts; message exchange is not implemented yet.
 export default function ChatScreen() {
-  // Read an optional appointment ID when opening chat from an appointment.
   const { appointmentId } = useLocalSearchParams<{ appointmentId?: string }>();
-  // Identify whether to show the clinician or patient as the chat contact.
+  const router = useRouter();
   const { user } = useAuth();
-  // Store approved appointments after loading them from the API.
-  const [appointments, setAppointments] = useState<Appointment[] | null>(null);
-  // Keep any API error visible so the user can retry.
+  const theme = useTheme();
+  const [conversations, setConversations] = useState<ChatConversation[] | null>(null);
+  const [showHistory, setShowHistory] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  // Track pull-to-refresh state for the appointment list.
   const [refreshing, setRefreshing] = useState(false);
 
-  // Load only approved appointments available to the signed-in user.
   const load = useCallback(async () => {
     try {
       setError(null);
-      setAppointments((await api.appointments()).appointments.filter((a) => a.status === 'approved'));
+      setConversations((await api.chatConversations()).conversations);
     } catch (err) {
       setError(errorMessage(err));
     } finally {
@@ -41,27 +34,46 @@ export default function ChatScreen() {
     }
   }, []);
 
-  // Reload the list whenever the chat tab becomes active.
   useFocusEffect(
     useCallback(() => {
       load();
     }, [load]),
   );
 
-  // Use an empty list while loading and optionally narrow to one appointment.
-  const approved = appointments ?? [];
-  const visible = appointmentId ? approved.filter((a) => a.id === appointmentId) : approved;
+  const visible = (conversations ?? []).filter((conversation) => {
+    if (appointmentId && conversation.appointmentId !== appointmentId) return false;
+    return conversation.closed === showHistory;
+  });
 
-  // Render the approved appointment contacts and their current chat placeholder.
+  function otherPerson(conversation: ChatConversation) {
+    if (user?.role === 'patient') {
+      const { staff } = conversation;
+      return `${staff.staffRole === 'doctor' ? 'Dr. ' : ''}${staff.firstName} ${staff.lastName} · ${staffTitle(staff.staffRole)}`;
+    }
+    return `${conversation.patient.firstName} ${conversation.patient.lastName}`;
+  }
+
   return (
-    <Screen tabs refreshing={refreshing} onRefresh={() => {
-      setRefreshing(true);
-      load();
-    }}>
+    <Screen
+      tabs
+      refreshing={refreshing}
+      onRefresh={() => {
+        setRefreshing(true);
+        load();
+      }}
+      footer={(
+        <Button
+          label={showHistory ? 'Back to active chats' : 'Chat history'}
+          icon={require('@/assets/images/extras/history.png')}
+          variant="primary"
+          style={[styles.historyButton, { backgroundColor: theme.success, borderColor: theme.success }]}
+          onPress={() => setShowHistory((history) => !history)}
+        />
+      )}>
       <View style={styles.header}>
         <ThemedText type="subtitle">Chat</ThemedText>
         <ThemedText themeColor="textSecondary">
-          Approved appointments appear here for both patients and clinic staff.
+          Text message your care team or patients about approved appointments.
         </ThemedText>
       </View>
 
@@ -70,53 +82,69 @@ export default function ChatScreen() {
           <ThemedText themeColor="danger">{error}</ThemedText>
           <Button label="Try again" variant="secondary" onPress={load} />
         </View>
-      ) : appointments === null ? (
-        <ThemedText themeColor="textSecondary">Loading…</ThemedText>
+      ) : conversations === null ? (
+        <ThemedText themeColor="textSecondary">Loading chats…</ThemedText>
       ) : visible.length ? (
         <View style={styles.gap}>
-          <ThemedText type="smallBold">Approved appointments ({visible.length})</ThemedText>
-          {visible.map((a) => {
-            // Patients contact their assigned clinician; staff contact the patient.
-            const otherPerson =
-              user?.role === 'patient'
-                ? `${a.staff.staffRole === 'doctor' ? 'Dr. ' : ''}${a.staff.firstName} ${a.staff.lastName} · ${staffTitle(a.staff.staffRole)}`
-                : `${a.patient.firstName} ${a.patient.lastName}`;
-
-            return (
-              <ThemedView key={a.id} type="backgroundElement" style={styles.card}>
-                <View style={styles.row}>
+          <ThemedText type="smallBold">{showHistory ? 'Chat history' : 'Active chats'} ({visible.length})</ThemedText>
+          {visible.map((conversation) => (
+            <Pressable
+              key={conversation.appointmentId}
+              accessibilityRole="button"
+              accessibilityLabel={`Open chat with ${otherPerson(conversation)}`}
+              onPress={() => router.push({
+                pathname: '/messages',
+                params: { appointmentId: conversation.appointmentId },
+              })}
+              style={({ pressed }) => [pressed && styles.pressed]}>
+              <ThemedView type="backgroundElement" style={[styles.card, { borderColor: theme.border }]}>
+                <View style={styles.cardContent}>
                   <View style={styles.details}>
                     <ThemedText type="smallBold">
-                      {formatDate(a.date)} · {formatTime(a.time)}
+                      {formatDate(conversation.date)} · {formatTime(conversation.time)}
                     </ThemedText>
-                    <ThemedText>Chat with {otherPerson}</ThemedText>
+                    <ThemedText>Chat with {otherPerson(conversation)}</ThemedText>
+                    <ThemedText type="small" themeColor="textSecondary" numberOfLines={2}>
+                      {conversation.lastMessage ?? conversation.reason}
+                    </ThemedText>
                   </View>
-                  <StatusBadge status={a.status} />
+                  <View style={[styles.openIcon, { borderColor: theme.border }]}>
+                    <SymbolView
+                      name={{ ios: 'arrow.up.right.square', android: 'open_in_new', web: 'open_in_new' }}
+                      size={20}
+                      weight="semibold"
+                      tintColor={theme.primary}
+                    />
+                  </View>
                 </View>
-                <ThemedText type="small" themeColor="textSecondary" numberOfLines={2}>
-                  {a.reason}
-                </ThemedText>
-                <ThemedText type="small" themeColor="textSecondary">
-                  Needs Work!!!!!.
-                </ThemedText>
               </ThemedView>
-            );
-          })}
+            </Pressable>
+          ))}
         </View>
-      ) : (
+      ) : !error && conversations !== null ? (
         <ThemedText themeColor="textSecondary">
-          {appointmentId ? 'This approved appointment is not available for chat.' : 'No approved appointments to chat about yet.'}
+          {showHistory ? 'No chats have been closed yet.' : 'No active chats. Approved appointments will appear here.'}
         </ThemedText>
-      )}
+      ) : null}
+
     </Screen>
   );
 }
 
-// Keep chat list spacing and card layout consistent across platforms.
 const styles = StyleSheet.create({
   header: { gap: Spacing.one },
   gap: { gap: Spacing.two },
-  card: { padding: Spacing.three, borderRadius: Spacing.three, gap: Spacing.one },
-  row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: Spacing.two },
+  card: { padding: Spacing.three, borderRadius: Spacing.three, borderWidth: 1 },
+  cardContent: { flexDirection: 'row', alignItems: 'center', gap: Spacing.three },
   details: { flex: 1, gap: Spacing.one },
+  openIcon: { width: 40, height: 40, borderWidth: 1, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
+  pressed: { opacity: 0.75 },
+  historyButton: {
+    alignSelf: 'center',
+    minHeight: 36,
+    marginBottom: Spacing.two,
+    paddingHorizontal: Spacing.three,
+    flexDirection: 'row',
+    gap: Spacing.two,
+  },
 });

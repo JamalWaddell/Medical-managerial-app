@@ -42,6 +42,30 @@ export type Appointment = {
   staff: { id: string; firstName: string; lastName: string; staffRole: StaffRole };
 };
 
+export type ChatConversation = {
+  appointmentId: string;
+  date: string;
+  time: string;
+  status: 'approved' | 'completed';
+  reason: string;
+  closed: boolean;
+  canClose: boolean;
+  patient: { id: string; firstName: string; lastName: string; phoneNumber: string };
+  staff: { id: string; firstName: string; lastName: string; staffRole: StaffRole; phoneNumber: string };
+  lastMessage: string | null;
+};
+
+export type ChatMessage = {
+  id: string;
+  appointmentId: string | null;
+  patientId: string;
+  staffId: string;
+  senderId: string;
+  messageContent: string;
+  sentDateTime: string;
+  messageStatus: string;
+};
+
 export type MedicalRecord = {
   id?: string;
   _id?: string;
@@ -51,7 +75,9 @@ export type MedicalRecord = {
   symptoms: string;
   notes: string;
   treatment: string;
+  medications?: string[];
   dateRecorded: string;
+  appointment?: { date: string; time: string; reason: string };
   patient?: { firstName: string; lastName: string };
   staff?: { firstName: string; lastName: string; staffRole?: StaffRole };
 };
@@ -138,19 +164,30 @@ type AuthResponse = { token: string; user: User };
 type AppointmentResponse = { appointment: Appointment };
 
 export const api = {
+  // Authentication
   login: (emailAddress: string, password: string) =>
     request<AuthResponse>('POST', '/auth/login', { emailAddress, password }),
   signUp: (input: SignUpInput) => request<AuthResponse>('POST', '/auth/signup', input),
   me: () => request<{ user: User }>('GET', '/auth/me'),
 
+  // Staff and appointment scheduling
   staff: () => request<{ staff: StaffMember[] }>('GET', '/staff'),
+  // Exclude the current appointment when checking slots during rescheduling.
   availability: (staffId: string, date: string, ignoreAppointmentId?: string) =>
     request<{ date: string; slots: string[] }>(
       'GET',
       `/staff/${staffId}/availability?date=${date}${ignoreAppointmentId ? `&ignore=${ignoreAppointmentId}` : ''}`,
     ),
 
+  // Appointments and messaging
   appointments: () => request<{ appointments: Appointment[] }>('GET', '/appointments'),
+  chatConversations: () => request<{ conversations: ChatConversation[] }>('GET', '/messages/conversations'),
+  chatMessages: (appointmentId: string) =>
+    request<{ messages: ChatMessage[] }>('GET', `/messages?appointmentId=${encodeURIComponent(appointmentId)}`),
+  sendChatMessage: (appointmentId: string, messageContent: string) =>
+    request<{ message: ChatMessage }>('POST', '/messages', { appointmentId, messageContent }),
+  closeChat: (appointmentId: string) =>
+    request<{ closed: boolean }>('POST', `/messages/conversations/${encodeURIComponent(appointmentId)}/close`, {}),
   appointment: (id: string) => request<AppointmentResponse>('GET', `/appointments/${id}`),
   book: (input: { staffId: string; date: string; time: string; reason: string }) =>
     request<AppointmentResponse>('POST', '/appointments', input),
@@ -162,6 +199,7 @@ export const api = {
   remind: (id: string) => request<AppointmentResponse>('POST', `/appointments/${id}/remind`, {}),
   setStatus: (id: string, status: 'completed' | 'no_show') =>
     request<AppointmentResponse>('POST', `/appointments/${id}/status`, { status }),
+  // Medical records
   medicalRecords: (patientId?: string) =>
     request<{ medicalRecords: MedicalRecord[] }>(
       'GET',
@@ -173,6 +211,7 @@ export const api = {
     symptoms: string;
     notes: string;
     treatment: string;
+    medications?: string[];
   }) => request<{ medicalRecord: MedicalRecord }>('POST', '/medical-records', input),
 };
 

@@ -108,6 +108,7 @@ export default function AppointmentDetailsScreen() {
     }
   }
 
+  // Completes Appointments
   async function completeAppointment() {
     setBusy('completed');
     try {
@@ -123,6 +124,7 @@ export default function AppointmentDetailsScreen() {
 
   return (
     <Screen>
+      {/*Screen That Deals With Appointments */}
       <View style={styles.title}>
         <ThemedText type="subtitle" style={styles.titleText}>
           {formatTime(a.time)}
@@ -185,11 +187,11 @@ export default function AppointmentDetailsScreen() {
         <Button label="Call patient" variant="secondary" onPress={() => Linking.openURL(`tel:${a.patient.phoneNumber}`)} />
       ) : null}
 
-      {a.status === 'approved' ? (
+      {a.status === 'approved' || a.status === 'completed' ? (
         <Button
           label={`Chat with ${isStaff ? a.patient.firstName : `${a.staff.staffRole === 'doctor' ? 'Dr. ' : ''}${a.staff.firstName}`}`}
           variant="secondary"
-          onPress={() => router.push({ pathname: '/chat', params: { appointmentId: a.id } })}
+          onPress={() => router.push({ pathname: '/messages', params: { appointmentId: a.id } })}
         />
       ) : null}
 

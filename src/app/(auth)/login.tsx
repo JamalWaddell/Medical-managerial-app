@@ -46,6 +46,7 @@ export default function LoginScreen() {
 
   return (
     <SafeAreaView style={styles.fill}>
+          {/*Login in screen */}
       <Screen>
         <View style={styles.logoPlaceholder} >
           <ThemedText type="subtitle">LOGO</ThemedText>

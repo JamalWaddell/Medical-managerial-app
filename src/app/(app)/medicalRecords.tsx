@@ -12,6 +12,12 @@ import { useAuth } from '@/context/auth';
 import { api, errorMessage, type Appointment, type MedicalRecord } from '@/lib/api';
 import { formatLongDate, formatTime, notify } from '@/lib/format';
 
+type PatientVisit = {
+  patient: Appointment['patient'];
+  date: string;
+  time: string;
+};
+
 /* **********************************************
     Medical Records Screen/Patient Records
    ********************************************** */
@@ -25,7 +31,7 @@ export default function MedicalRecordsScreen() {
   const { height } = useWindowDimensions();
   // Store records, staff patient choices, and the selected appointment or patient.
   const [records, setRecords] = useState<MedicalRecord[] | null>(null);
-  const [patients, setPatients] = useState<Appointment['patient'][] | null>(null);
+  const [patients, setPatients] = useState<PatientVisit[] | null>(null);
   const [selectedPatient, setSelectedPatient] = useState<Appointment['patient'] | null>(null);
   const [appointment, setAppointment] = useState<Appointment | null>(null);
   const [history, setHistory] = useState<MedicalRecord[]>([]);
@@ -33,6 +39,9 @@ export default function MedicalRecordsScreen() {
   const [symptoms, setSymptoms] = useState('');
   const [notes, setNotes] = useState('');
   const [treatment, setTreatment] = useState('');
+  const [medications, setMedications] = useState<string[]>([]);
+  const [medicationDraft, setMedicationDraft] = useState('');
+  const [addingMedication, setAddingMedication] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loadingAppointment, setLoadingAppointment] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -45,14 +54,22 @@ export default function MedicalRecordsScreen() {
       setError(null);
       if (user.role === 'staff' || user.role === 'admin') {
         const { appointments } = await api.appointments();
-        const patientById = new Map<string, Appointment['patient']>();
+        const patientById = new Map<string, PatientVisit>();
         for (const appointment of appointments) {
-          if (appointment.status === 'completed') {
-            patientById.set(appointment.patient.id, appointment.patient);
+          if (appointment.status !== 'completed') continue;
+          const currentVisit = patientById.get(appointment.patient.id);
+          const visitKey = `${appointment.date}T${appointment.time}`;
+          const currentVisitKey = currentVisit ? `${currentVisit.date}T${currentVisit.time}` : '';
+          if (!currentVisit || visitKey > currentVisitKey) {
+            patientById.set(appointment.patient.id, {
+              patient: appointment.patient,
+              date: appointment.date,
+              time: appointment.time,
+            });
           }
         }
         setPatients(Array.from(patientById.values()).sort((a, b) =>
-          `${a.lastName} ${a.firstName}`.localeCompare(`${b.lastName} ${b.firstName}`),
+          `${a.patient.lastName} ${a.patient.firstName}`.localeCompare(`${b.patient.lastName} ${b.patient.firstName}`),
         ));
         setRecords(null);
       } else {
@@ -129,6 +146,7 @@ export default function MedicalRecordsScreen() {
         symptoms: symptoms.trim(),
         notes: notes.trim(),
         treatment: treatment.trim(),
+        medications,
       });
       notify('Medical record saved');
       router.replace('/medicalRecords');
@@ -137,6 +155,22 @@ export default function MedicalRecordsScreen() {
     } finally {
       setSaving(false);
     }
+  }
+
+  function addMedication() {
+    const medication = medicationDraft.trim();
+    if (!medication) {
+      setError('Enter a medication name to add it to the record.');
+      return;
+    }
+    if (medications.some((item) => item.toLocaleLowerCase() === medication.toLocaleLowerCase())) {
+      setError('That medication is already on this record.');
+      return;
+    }
+    setMedications((current) => [...current, medication]);
+    setMedicationDraft('');
+    setAddingMedication(false);
+    setError(null);
   }
 
   // Load records after staff select a patient from their list.
@@ -187,10 +221,10 @@ export default function MedicalRecordsScreen() {
     return (
       <Screen>
         <ThemedText type="subtitle">New Medical Record</ThemedText>
-        <ThemedText themeColor="textSecondary">This form is not saved until you tap Save.</ThemedText>
+        <ThemedText themeColor="textSecondary">Review the visit details and complete each section. Nothing is saved until you tap Save.</ThemedText>
 
         <ThemedView type="backgroundElement" style={styles.card}>
-          <ThemedText type="smallBold">Appointment details</ThemedText>
+          <ThemedText type="smallBold">Visit information</ThemedText>
           <Field label="Patient" value={`${appointment.patient.firstName} ${appointment.patient.lastName}`} />
           <Field label="Date of birth" value={new Date(appointment.patient.dateOfBirth).toLocaleDateString()} />
           <Field label="Email" value={appointment.patient.emailAddress} />
@@ -202,11 +236,64 @@ export default function MedicalRecordsScreen() {
           <Field label="Reason for visit" value={appointment.reason} />
         </ThemedView>
 
-        <View style={styles.form}>
+        <ThemedView type="backgroundElement" style={styles.card}>
+          <ThemedText type="smallBold">Clinical record</ThemedText>
           <TextField label="Symptoms" value={symptoms} onChangeText={setSymptoms} multiline placeholder="Record the patient's symptoms" />
-          <TextField label="Notes" value={notes} onChangeText={setNotes} multiline placeholder="Additional clinical notes (optional)" />
-          <TextField label="Treatment" value={treatment} onChangeText={setTreatment} multiline placeholder="Treatment or care plan" />
-        </View>
+          <TextField label="Clinical notes" value={notes} onChangeText={setNotes} multiline placeholder="Additional clinical notes (optional)" />
+          <TextField label="Treatment and care plan" value={treatment} onChangeText={setTreatment} multiline placeholder="Record the treatment or care plan" />
+        </ThemedView>
+
+        {user?.staffRole === 'doctor' ? (
+          <ThemedView type="backgroundElement" style={styles.card}>
+            <ThemedText type="smallBold">Medication notes for prescriber</ThemedText>
+            <ThemedText type="small" themeColor="textSecondary">
+              Add medication names for the separate prescriber to review. These notes are not a prescription.
+            </ThemedText>
+            {medications.length ? (
+              <View style={styles.medicationList}>
+                {medications.map((medication, index) => (
+                  <View key={`${medication}-${index}`} style={styles.medicationRow}>
+                    <ThemedText style={styles.medicationName}>{medication}</ThemedText>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={`Remove ${medication}`}
+                      onPress={() => setMedications((current) => current.filter((_, itemIndex) => itemIndex !== index))}
+                      hitSlop={8}>
+                      <ThemedText themeColor="danger" type="smallBold">Remove</ThemedText>
+                    </Pressable>
+                  </View>
+                ))}
+              </View>
+            ) : (
+              <ThemedText type="small" themeColor="textSecondary">No medication notes added.</ThemedText>
+            )}
+            {addingMedication ? (
+              <View style={styles.medicationEntry}>
+                <TextField
+                  label="Medication name"
+                  value={medicationDraft}
+                  onChangeText={setMedicationDraft}
+                  placeholder="Enter the medication for the prescriber"
+                  maxLength={120}
+                  autoCapitalize="words"
+                />
+                <View style={styles.actions}>
+                  <Button label="Add medication note" variant="secondary" onPress={addMedication} />
+                  <Button
+                    label="Cancel"
+                    variant="secondary"
+                    onPress={() => {
+                      setMedicationDraft('');
+                      setAddingMedication(false);
+                    }}
+                  />
+                </View>
+              </View>
+            ) : (
+              <Button label="Add medication to record" variant="secondary" onPress={() => setAddingMedication(true)} />
+            )}
+          </ThemedView>
+        ) : null}
 
         {error ? <ThemedText themeColor="danger" accessibilityRole="alert">{error}</ThemedText> : null}
         <Button label="Save medical record" loading={saving} onPress={saveRecord} />
@@ -220,6 +307,9 @@ export default function MedicalRecordsScreen() {
                 <Field label="Symptoms" value={record.symptoms} />
                 <Field label="Treatment" value={record.treatment} />
                 {record.notes ? <Field label="Notes" value={record.notes} /> : null}
+                {record.medications?.length ? (
+                  <Field label="Medication notes for prescriber (not prescriptions)" value={record.medications.join(', ')} />
+                ) : null}
               </ThemedView>
             ))
           ) : (
@@ -259,13 +349,16 @@ export default function MedicalRecordsScreen() {
           <View style={styles.list}>
             {patients.map((patient) => (
               <Pressable
-                key={patient.id}
+                key={patient.patient.id}
                 accessibilityRole="button"
-                accessibilityLabel={`View medical records for ${patient.firstName} ${patient.lastName}`}
-                onPress={() => showPatientRecords(patient)}
+                accessibilityLabel={`View medical records for ${patient.patient.firstName} ${patient.patient.lastName}, last visit ${formatLongDate(patient.date)} at ${formatTime(patient.time)}`}
+                onPress={() => showPatientRecords(patient.patient)}
                 style={({ pressed }) => pressed && styles.pressed}>
                 <ThemedView type="backgroundElement" style={styles.patientCard}>
-                  <ThemedText type="smallBold">{patient.firstName} {patient.lastName}</ThemedText>
+                  <ThemedText type="smallBold">{patient.patient.firstName} {patient.patient.lastName}</ThemedText>
+                  <ThemedText type="small" themeColor="textSecondary">
+                    Last visit: {formatLongDate(patient.date)} at {formatTime(patient.time)}
+                  </ThemedText>
                 </ThemedView>
               </Pressable>
             ))}
@@ -315,19 +408,44 @@ export default function MedicalRecordsScreen() {
         <View style={styles.list}>
           {records.map((record) => (
             <ThemedView key={record.id ?? record._id} type="backgroundElement" style={styles.card}>
-              <ThemedText type="smallBold">
-                {new Date(record.dateRecorded).toLocaleDateString()}
-              </ThemedText>
+              <View style={styles.recordHeader}>
+                <ThemedText type="smallBold">Medical record</ThemedText>
+                <ThemedText type="small" themeColor="textSecondary">
+                  Recorded {new Date(record.dateRecorded).toLocaleDateString()}
+                </ThemedText>
+              </View>
               {user?.role !== 'patient' ? (
                 <Field label="Patient" value={`${record.patient?.firstName ?? ''} ${record.patient?.lastName ?? ''}`.trim()} />
               ) : null}
-              <Field
-                label="Recorded by"
-                value={`${record.staff?.staffRole === 'doctor' ? 'Dr. ' : ''}${record.staff?.firstName ?? ''} ${record.staff?.lastName ?? ''}`.trim()}
-              />
-              <Field label="Symptoms" value={record.symptoms} />
-              <Field label="Treatment" value={record.treatment} />
-              {record.notes ? <Field label="Notes" value={record.notes} /> : null}
+              <ThemedView type="background" style={styles.recordSection}>
+                <ThemedText type="smallBold">Visit information</ThemedText>
+                {record.appointment?.date ? (
+                  <Field
+                    label="Appointment"
+                    value={`${formatLongDate(record.appointment.date)}${record.appointment.time ? ` at ${formatTime(record.appointment.time)}` : ''}`}
+                  />
+                ) : null}
+                {record.appointment?.reason ? <Field label="Reason for visit" value={record.appointment.reason} /> : null}
+                <Field
+                  label="Clinician"
+                  value={`${record.staff?.staffRole === 'doctor' ? 'Dr. ' : ''}${record.staff?.firstName ?? ''} ${record.staff?.lastName ?? ''}`.trim()}
+                />
+              </ThemedView>
+              <ThemedView type="background" style={styles.recordSection}>
+                <ThemedText type="smallBold">Clinical record</ThemedText>
+                <Field label="Symptoms" value={record.symptoms} />
+                {record.notes ? <Field label="Clinical notes" value={record.notes} /> : null}
+                <Field label="Treatment and care plan" value={record.treatment} />
+              </ThemedView>
+              {record.medications?.length ? (
+                <ThemedView type="background" style={styles.recordSection}>
+                  <ThemedText type="smallBold">Medication notes for prescriber</ThemedText>
+                  <ThemedText type="small" themeColor="textSecondary">These notes are not prescriptions.</ThemedText>
+                  {record.medications.map((medication, index) => (
+                    <ThemedText key={`${record.id ?? record._id}-medication-${index}`}>- {medication}</ThemedText>
+                  ))}
+                </ThemedView>
+              ) : null}
             </ThemedView>
           ))}
         </View>
@@ -352,9 +470,16 @@ const styles = StyleSheet.create({
   empty: { minHeight: 360, justifyContent: 'center', alignItems: 'center' },
   list: { gap: Spacing.three },
   card: { padding: Spacing.three, borderRadius: Spacing.three, gap: Spacing.two },
+  recordHeader: { gap: Spacing.one, paddingBottom: Spacing.one },
+  recordSection: { padding: Spacing.three, borderRadius: Spacing.two, gap: Spacing.two },
   patientCard: { padding: Spacing.three, borderRadius: Spacing.three, gap: Spacing.one },
   pressed: { opacity: 0.75 },
   field: { gap: Spacing.half },
   form: { gap: Spacing.three },
   history: { gap: Spacing.two },
+  medicationList: { gap: Spacing.two },
+  medicationRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: Spacing.two },
+  medicationName: { flex: 1 },
+  medicationEntry: { gap: Spacing.two },
+  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
 });

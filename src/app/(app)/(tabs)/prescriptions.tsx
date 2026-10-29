@@ -30,6 +30,7 @@ export default function PrescriptionsScreen() {
   if (!isPatient) {
     return (
       <Screen tabs>
+        {/*Checks Database for medicine*/}
         <ThemedText type="subtitle">Medicines</ThemedText>
         <ThemedText themeColor="textSecondary">
           Need to connect to the database to display medicines. Also a search button is needed.
@@ -40,6 +41,7 @@ export default function PrescriptionsScreen() {
 
   return (
     <Screen tabs>
+      {/*Medicine Details*/}
       <ThemedText type="subtitle">Prescribed Medication</ThemedText>
       <ThemedView type="backgroundElement" style={styles.card}>
         <View style={styles.content}>

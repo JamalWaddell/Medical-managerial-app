@@ -21,6 +21,7 @@ const recordSchema = z.object({
   symptoms: z.string().trim().min(1, "Symptoms are required"),
   notes: z.string().trim(),
   treatment: z.string().trim().min(1, "Treatment is required"),
+  medications: z.array(z.string().trim().min(1).max(120)).max(20).optional().default([]),
 });
 
 // Function to determine if a user can view a medical record.
@@ -56,8 +57,10 @@ router.get("/", async (req, res, next) => {
       { $sort: { dateRecorded: -1 } },
       { $lookup: { from: "users", localField: "patientId", foreignField: "_id", as: "patient" } },
       { $lookup: { from: "users", localField: "staffId", foreignField: "_id", as: "staff" } },
+      { $lookup: { from: "appointments", localField: "appointmentId", foreignField: "_id", as: "appointment" } },
       { $unwind: "$patient" },
       { $unwind: "$staff" },
+      { $unwind: { path: "$appointment", preserveNullAndEmptyArrays: true } },
       {
         $project: {
           _id: 0,
@@ -68,9 +71,11 @@ router.get("/", async (req, res, next) => {
           symptoms: 1,
           notes: 1,
           treatment: 1,
+          medications: 1,
           dateRecorded: 1,
           patient: { firstName: "$patient.firstName", lastName: "$patient.lastName" },
           staff: { firstName: "$staff.firstName", lastName: "$staff.lastName", staffRole: "$staff.staffRole" },
+          appointment: { date: "$appointment.date", time: "$appointment.time", reason: "$appointment.reason" },
         },
       },
     ]).toArray();
@@ -84,6 +89,9 @@ router.get("/", async (req, res, next) => {
 router.post("/", requireRole("staff"), async (req, res, next) => {
   try {
     const body = recordSchema.parse(req.body);
+    if (body.medications.length && req.user.staffRole !== "doctor") {
+      throw httpError(403, "Only a doctor can add medication notes to a medical record");
+    }
     const patientId = new ObjectId(body.patientId);
     const appointmentId = new ObjectId(body.appointmentId);
     const patient = await users().findOne({ _id: patientId, role: "patient" });
@@ -108,6 +116,7 @@ router.post("/", requireRole("staff"), async (req, res, next) => {
       notes: body.notes,
       dateRecorded: now,
       treatment: body.treatment,
+      medications: body.medications,
       createdAt: now,
       updatedAt: now,
     };

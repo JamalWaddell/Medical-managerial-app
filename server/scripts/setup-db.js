@@ -46,6 +46,7 @@ const appointmentsValidator = {
       cancelledBy: { bsonType: "objectId" },
       cancelReason: { bsonType: "string" },
       reminderSentAt: { bsonType: "date" },
+      chatClosedBy: { bsonType: "array", items: { bsonType: "objectId" } },
       history: {
         bsonType: "array",
         items: {
@@ -76,6 +77,8 @@ const medicalRecordsValidator = {
       notes: { bsonType: "string" },
       dateRecorded: { bsonType: "date" },
       treatment: { bsonType: "string" },
+      appointmentId: { bsonType: "objectId" },
+      medications: { bsonType: "array", items: { bsonType: "string", minLength: 1 } },
       createdAt: { bsonType: "date" },
       updatedAt: { bsonType: "date" },
     },
@@ -140,6 +143,7 @@ const messagesValidator = {
     properties: {
       patientId: { bsonType: "objectId" },
       staffId: { bsonType: "objectId" },
+      appointmentId: { bsonType: "objectId" },
       senderId: { bsonType: "objectId" },
       messageContent: { bsonType: "string", minLength: 1 },
       sentDateTime: { bsonType: "date" },
@@ -196,11 +200,11 @@ try {
   await appts.createIndex({ status: 1, date: 1 });
 
   const collections = [
-    ["medicalRecords", medicalRecordsValidator, [{ patientId: 1, dateRecorded: -1 }, { staffId: 1, dateRecorded: -1 }]],
+    ["medicalRecords", medicalRecordsValidator, [{ patientId: 1, dateRecorded: -1 }, { staffId: 1, dateRecorded: -1 }, { appointmentId: 1 }]],
     ["prescriptions", prescriptionsValidator, [{ patientId: 1, prescriptionDate: -1 }, { staffId: 1, prescriptionDate: -1 }]],
     ["prescriptionDetails", prescriptionDetailsValidator, [{ prescriptionId: 1, medicineId: 1 }]],
     ["medicines", medicinesValidator, [{ medicineName: 1 }]],
-    ["messages", messagesValidator, [{ patientId: 1, staffId: 1, sentDateTime: 1 }]],
+    ["messages", messagesValidator, [{ patientId: 1, staffId: 1, sentDateTime: 1 }, { appointmentId: 1, sentDateTime: 1 }]],
     ["payments", paymentsValidator, [{ prescriptionId: 1, paymentDate: -1 }]],
   ];
 
