@@ -1,6 +1,6 @@
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { Linking, StyleSheet, View } from 'react-native';
+import { Image, Linking, StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
@@ -138,16 +138,34 @@ export default function MessagesScreen() {
           </ThemedText>
           <Button label="Back to chat history" variant="secondary" onPress={() => router.back()} />
         </View>
+      ) : conversation && !loading ? (
+        <View style={styles.composer}>
+          <View style={styles.composerField}>
+            <TextField
+              label="Message"
+              labelHidden
+              value={draft}
+              onChangeText={setDraft}
+              placeholder="Write a text message"
+              multiline
+              maxLength={5000}
+              style={styles.composerInput}
+            />
+          </View>
+          <Button
+            accessibilityLabel="Send message"
+            icon={require('@/assets/images/extras/right-up.png')}
+            variant="success"
+            loading={sending}
+            disabled={!draft.trim()}
+            onPress={send}
+            style={styles.sendButton}
+          />
+        </View>
       ) : undefined}>
       <View style={styles.header}>
-        <View style={styles.headerText}>
-          <ThemedText type="subtitle">Chat with {otherPerson}</ThemedText>
-          {conversation ? (
-            <ThemedText themeColor="textSecondary">
-              {formatDate(conversation.date)} · {formatTime(conversation.time)}
-            </ThemedText>
-          ) : null}
-        </View>
+        <ThemedText type="default" style={styles.chatTitle}>Chat with {otherPerson}</ThemedText>
+        <Image source={require('@/assets/images/tabIcons/chat-bubble.png')} style={styles.chatIcon} />
         <Button
           label="Voice Call"
           icon={require('@/assets/images/extras/phone-call.png')}
@@ -156,6 +174,11 @@ export default function MessagesScreen() {
           style={styles.callButton}
           onPress={callOtherPerson}
         />
+        {conversation ? (
+          <ThemedText type="small" themeColor="textSecondary" style={styles.chatDate}>
+            {formatDate(conversation.date)} · {formatTime(conversation.time)}
+          </ThemedText>
+        ) : null}
       </View>
 
       {conversation?.canClose && !conversation.closed ? (
@@ -166,44 +189,28 @@ export default function MessagesScreen() {
       {loading ? (
         <ThemedText themeColor="textSecondary">Loading messages…</ThemedText>
       ) : conversation ? (
-        <>
-          <View style={styles.messages}>
-            {messages.length ? messages.map((message) => {
-              const ownMessage = message.senderId === user?.id;
-              return (
-                <View
-                  key={message.id}
-                  style={[styles.messageGroup, ownMessage ? styles.ownMessage : styles.otherMessage]}>
-                  <ThemedText type="small" themeColor="textSecondary" style={styles.senderName}>
-                    {ownMessage ? `${user?.firstName} ${user?.lastName}` : otherPerson}
+        <View style={styles.messages}>
+          {messages.length ? messages.map((message) => {
+            const ownMessage = message.senderId === user?.id;
+            return (
+              <View
+                key={message.id}
+                style={[styles.messageGroup, ownMessage ? styles.ownMessage : styles.otherMessage]}>
+                <ThemedText type="small" themeColor="textSecondary" style={styles.senderName}>
+                  {ownMessage ? `${user?.firstName} ${user?.lastName}` : otherPerson}
+                </ThemedText>
+                <ThemedView type="backgroundElement" style={styles.message}>
+                  <ThemedText>{message.messageContent}</ThemedText>
+                  <ThemedText type="small" themeColor="textSecondary">
+                    {new Date(message.sentDateTime).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}
                   </ThemedText>
-                  <ThemedView type="backgroundElement" style={styles.message}>
-                    <ThemedText>{message.messageContent}</ThemedText>
-                    <ThemedText type="small" themeColor="textSecondary">
-                      {new Date(message.sentDateTime).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}
-                    </ThemedText>
-                  </ThemedView>
-                </View>
-              );
-            }) : (
-              <ThemedText themeColor="textSecondary">No messages yet. Send a text to start the conversation.</ThemedText>
-            )}
-          </View>
-
-          {!conversation.closed ? (
-            <View style={styles.composer}>
-              <TextField
-                label="Message"
-                value={draft}
-                onChangeText={setDraft}
-                placeholder="Write a text message"
-                multiline
-                maxLength={5000}
-              />
-              <Button label="Send" loading={sending} disabled={!draft.trim()} onPress={send} />
-            </View>
-          ) : null}
-        </>
+                </ThemedView>
+              </View>
+            );
+          }) : (
+            <ThemedText themeColor="textSecondary">No messages yet. Send a text to start the conversation.</ThemedText>
+          )}
+        </View>
       ) : !error ? (
         <View style={styles.gap}>
           <ThemedText themeColor="textSecondary">This conversation is no longer available.</ThemedText>
@@ -216,16 +223,42 @@ export default function MessagesScreen() {
 }
 
 const styles = StyleSheet.create({
-  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: Spacing.two },
-  headerText: { flex: 1, gap: Spacing.one },
+  header: { alignItems: 'center', gap: Spacing.three },
+  callButton: { alignSelf: 'center', minHeight: 40, minWidth: 200, borderRadius: 20, paddingHorizontal: Spacing.four, flexDirection: 'row', gap: Spacing.one },
+  chatTitle: { width: '100%', fontSize: 18, lineHeight: 24, fontWeight: 600, textAlign: 'center' },
+  chatIcon: { width: 24, height: 24, resizeMode: 'contain', transform: [{ translateY: -4 }] },
+  chatDate: { textAlign: 'center' },
   gap: { gap: Spacing.two },
-  callButton: { minHeight: 40, borderRadius: 20, paddingHorizontal: Spacing.two, flexDirection: 'row', gap: Spacing.one },
   messages: { gap: Spacing.two },
   messageGroup: { maxWidth: '88%', gap: Spacing.one },
   message: { padding: Spacing.three, borderRadius: Spacing.three, gap: Spacing.one },
   senderName: { opacity: 0.6, paddingHorizontal: Spacing.one },
   ownMessage: { alignSelf: 'flex-end' },
   otherMessage: { alignSelf: 'flex-start' },
-  composer: { gap: Spacing.two },
+  composer: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    gap: Spacing.two,
+    marginBottom: Spacing.three,
+  },
+  composerField: { flex: 1 },
+  composerInput: {
+    width: '100%',
+    minHeight: 48,
+    maxHeight: 112,
+    paddingVertical: Spacing.two,
+    paddingTop: Spacing.two,
+    borderRadius: 24,
+    textAlignVertical: 'center',
+    textAlign: 'left',
+  },
+  sendButton: {
+    width: 48,
+    height: 48,
+    minHeight: 48,
+    paddingHorizontal: 0,
+    borderRadius: 24,
+    marginBottom: 0,
+  },
   closedChatFooter: { gap: Spacing.two, marginTop: Spacing.four },
 });
