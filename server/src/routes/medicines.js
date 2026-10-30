@@ -3,6 +3,7 @@ import { ObjectId } from "mongodb";
 import { z } from "zod";
 import { medicines, prescriptionDetails } from "../db.js";
 import { requireAuth } from "../middleware.js";
+import { shapeMedicine } from "../prescription-helpers.js";
 import { httpError } from "../slots.js";
 
 /* ***********************************************
@@ -21,6 +22,7 @@ const medicineSchema = z.object({
   medicineDescription: z.string().trim(),
   quantityInStock: z.number().int().nonnegative(),
   sideEffects: z.string().trim(),
+  standardDosage: z.string().trim().default(""),
 });
 
 function requireInventoryRole(req, res, next) {
@@ -28,10 +30,19 @@ function requireInventoryRole(req, res, next) {
   next(httpError(403, "Only administrators can manage medicine inventory"));
 }
 
+// Loads a medicine by ID, throwing a 404 error if the ID is invalid or the medicine does not exist.
+async function loadMedicine(id) {
+  if (!ObjectId.isValid(id)) throw httpError(404, "Medicine not found");
+  const medicine = await medicines().findOne({ _id: new ObjectId(id) });
+  if (!medicine) throw httpError(404, "Medicine not found");
+  return medicine;
+}
+
+// GET /medicines: list every medicine, alphabetically.
 router.get("/", async (_req, res, next) => {
   try {
     const list = await medicines().find({}).sort({ medicineName: 1 }).toArray();
-    res.json({ medicines: list });
+    res.json({ medicines: list.map(shapeMedicine) });
   } catch (err) {
     next(err);
   }
@@ -39,10 +50,17 @@ router.get("/", async (_req, res, next) => {
 
 router.get("/:id/availability", async (req, res, next) => {
   try {
-    if (!ObjectId.isValid(req.params.id)) throw httpError(404, "Medicine not found");
-    const medicine = await medicines().findOne({ _id: new ObjectId(req.params.id) });
-    if (!medicine) throw httpError(404, "Medicine not found");
-    res.json({ medicineId: medicine._id, available: medicine.quantityInStock > 0, quantityInStock: medicine.quantityInStock });
+    const medicine = await loadMedicine(req.params.id);
+    res.json({ medicineId: medicine._id.toString(), available: medicine.quantityInStock > 0, quantityInStock: medicine.quantityInStock });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// GET /medicines/:id: one medicine with its description, side effects and standard dosage.
+router.get("/:id", async (req, res, next) => {
+  try {
+    res.json({ medicine: shapeMedicine(await loadMedicine(req.params.id)) });
   } catch (err) {
     next(err);
   }
@@ -54,7 +72,7 @@ router.post("/", requireInventoryRole, async (req, res, next) => {
     const now = new Date();
     const medicine = { ...body, createdAt: now, updatedAt: now };
     const { insertedId } = await medicines().insertOne(medicine);
-    res.status(201).json({ medicine: { ...medicine, id: insertedId.toString() } });
+    res.status(201).json({ medicine: shapeMedicine({ ...medicine, _id: insertedId }) });
   } catch (err) {
     next(err);
   }
@@ -70,7 +88,7 @@ router.patch("/:id", requireInventoryRole, async (req, res, next) => {
       { returnDocument: "after" },
     );
     if (!medicine) throw httpError(404, "Medicine not found");
-    res.json({ medicine });
+    res.json({ medicine: shapeMedicine(medicine) });
   } catch (err) {
     next(err);
   }
@@ -88,7 +106,7 @@ router.patch("/:id/stock", requireInventoryRole, async (req, res, next) => {
       { returnDocument: "after" },
     );
     if (!medicine) throw httpError(404, "Medicine not found");
-    res.json({ medicine });
+    res.json({ medicine: shapeMedicine(medicine) });
   } catch (err) {
     next(err);
   }

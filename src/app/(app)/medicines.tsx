@@ -1,0 +1,191 @@
+import { useFocusEffect } from 'expo-router';
+import { useCallback, useMemo, useState } from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
+
+import { ThemedText } from '@/components/themed-text';
+import { ThemedView } from '@/components/themed-view';
+import { Button } from '@/components/ui/button';
+import { PillBadge } from '@/components/ui/pill-badge';
+import { Screen } from '@/components/ui/screen';
+import { TextField } from '@/components/ui/text-field';
+import { Spacing } from '@/constants/theme';
+import { useAuth } from '@/context/auth';
+import { api, errorMessage, type Medicine } from '@/lib/api';
+import { formatMoney, notify } from '@/lib/format';
+
+/* **********************************************************
+    Medicine Catalogue (everyone) and Inventory (administrators)
+   ********************************************************** */
+
+const LOW_STOCK = 10;
+
+// Display one labeled detail.
+function Field({ label, value }: { label: string; value: string }) {
+  return (
+    <View style={styles.field}>
+      <ThemedText type="small" themeColor="textSecondary">
+        {label}
+      </ThemedText>
+      <ThemedText>{value || 'Not provided'}</ThemedText>
+    </View>
+  );
+}
+
+export default function MedicinesScreen() {
+  // Administrators can edit price and stock; everyone else can read.
+  const { user } = useAuth();
+  const isAdmin = user?.role === 'admin';
+  const [medicines, setMedicines] = useState<Medicine[] | null>(null);
+  const [search, setSearch] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+  // Only one medicine is expanded at a time; its price and stock are editable for administrators.
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [price, setPrice] = useState('');
+  const [stock, setStock] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  // Load the medicine list.
+  const load = useCallback(async () => {
+    try {
+      setError(null);
+      setMedicines((await api.medicines()).medicines);
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setRefreshing(false);
+    }
+  }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      load();
+    }, [load]),
+  );
+
+  // Match the search text against name and type.
+  const visible = useMemo(() => {
+    const term = search.trim().toLowerCase();
+    return (medicines ?? []).filter(
+      (m) => !term || m.medicineName.toLowerCase().includes(term) || m.medicineType.toLowerCase().includes(term),
+    );
+  }, [medicines, search]);
+
+  // Expand a medicine and load its values into the edit fields.
+  function toggle(m: Medicine) {
+    if (openId === m.id) {
+      setOpenId(null);
+      return;
+    }
+    setOpenId(m.id);
+    setPrice(m.price.toFixed(2));
+    setStock(String(m.quantityInStock));
+  }
+
+  // Validate and save a medicine's price and stock.
+  async function save(m: Medicine) {
+    const newPrice = Number(price);
+    const newStock = Number(stock);
+    if (!price.trim() || !Number.isFinite(newPrice) || newPrice < 0) {
+      notify('Check the price', 'Enter a price of 0 or more.');
+      return;
+    }
+    if (!stock.trim() || !Number.isInteger(newStock) || newStock < 0) {
+      notify('Check the stock', 'Enter a whole number of 0 or more.');
+      return;
+    }
+    setSaving(true);
+    try {
+      const { medicine } = await api.updateMedicine(m.id, { price: Math.round(newPrice * 100) / 100, quantityInStock: newStock });
+      setMedicines((current) => current?.map((item) => (item.id === medicine.id ? medicine : item)) ?? null);
+      notify('Saved', `${medicine.medicineName} was updated.`);
+    } catch (err) {
+      notify("Couldn't save", errorMessage(err));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <Screen
+      refreshing={refreshing}
+      onRefresh={() => {
+        setRefreshing(true);
+        load();
+      }}>
+      <ThemedText type="subtitle">{isAdmin ? 'Medicine inventory' : 'Medicines'}</ThemedText>
+      <TextField label="Search" value={search} onChangeText={setSearch} placeholder="Name or type" autoCapitalize="none" />
+
+      {error ? (
+        <View style={styles.message}>
+          <ThemedText themeColor="danger">{error}</ThemedText>
+          <Button label="Try again" variant="secondary" onPress={load} />
+        </View>
+      ) : medicines === null ? (
+        <View style={styles.message}>
+          <ThemedText themeColor="textSecondary">Loading medicines…</ThemedText>
+        </View>
+      ) : visible.length === 0 ? (
+        <View style={styles.message}>
+          <ThemedText themeColor="textSecondary">
+            {medicines.length === 0 ? 'No medicines have been added yet.' : 'No matching medicines.'}
+          </ThemedText>
+        </View>
+      ) : (
+        visible.map((m) => {
+          const open = openId === m.id;
+          return (
+            <ThemedView key={m.id} type="backgroundElement" style={styles.card}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityState={{ expanded: open }}
+                accessibilityLabel={`${m.medicineName}, ${open ? 'collapse' : 'expand'} details`}
+                onPress={() => toggle(m)}
+                style={({ pressed }) => [styles.header, pressed && styles.pressed]}>
+                <View style={styles.headerText}>
+                  <ThemedText type="smallBold">{m.medicineName}</ThemedText>
+                  <ThemedText type="small" themeColor="textSecondary">
+                    {m.medicineType} · {formatMoney(m.price)}
+                  </ThemedText>
+                </View>
+                {m.quantityInStock <= 0 ? (
+                  <PillBadge label="Out of stock" tone="danger" />
+                ) : isAdmin ? (
+                  <PillBadge label={`${m.quantityInStock} in stock`} tone={m.quantityInStock <= LOW_STOCK ? 'warning' : 'success'} />
+                ) : (
+                  <PillBadge label="In stock" tone="success" />
+                )}
+              </Pressable>
+
+              {open ? (
+                <View style={styles.details}>
+                  <Field label="About" value={m.medicineDescription} />
+                  <Field label="Standard dosage" value={m.standardDosage} />
+                  <Field label="Possible side effects" value={m.sideEffects} />
+                  {isAdmin ? (
+                    <>
+                      <TextField label="Price" value={price} onChangeText={setPrice} keyboardType="decimal-pad" />
+                      <TextField label="Quantity in stock" value={stock} onChangeText={setStock} keyboardType="number-pad" />
+                      <Button label="Save changes" loading={saving} onPress={() => save(m)} />
+                    </>
+                  ) : null}
+                </View>
+              ) : null}
+            </ThemedView>
+          );
+        })
+      )}
+    </Screen>
+  );
+}
+
+// Keep the medicine list layout styles together.
+const styles = StyleSheet.create({
+  card: { padding: Spacing.three, borderRadius: Spacing.three, gap: Spacing.three },
+  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: Spacing.two },
+  headerText: { flexShrink: 1, gap: Spacing.half },
+  details: { gap: Spacing.three },
+  field: { gap: Spacing.half },
+  message: { minHeight: 200, justifyContent: 'center', alignItems: 'center', gap: Spacing.two },
+  pressed: { opacity: 0.75 },
+});

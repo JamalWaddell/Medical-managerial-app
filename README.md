@@ -43,6 +43,15 @@ Do not commit 'server\.env' or share its secrets.
 
 This uses the connection settings in `server\.env`.
 
+Still in the `Clinix\server` terminal, create the database collections and add the starting medicines:
+
+
+Run:- npm run db:setup
+Run:- npm run db:seed
+
+
+`db:seed` adds the clinic's 10 starting medicines (Paracetamol, Amoxicillin, Insulin, Ibuprofen, Jamieson C, Panadol, Histatussin, Amlodipine, Cetirizine, Lorazepam). It is safe to run again: medicines that already exist are left untouched. The prices and stock levels it sets are PLACEHOLDERS, so an administrator should set the real ones from the Medicine inventory screen. Run `npm run db:setup` again after pulling updates so new validators and indexes are applied.
+
 ## 3. Start the API server
 
 In the same `Clinix\server` terminal:

@@ -1,6 +1,6 @@
 import { Alert, Platform } from 'react-native';
 
-import type { AppointmentStatus } from '@/lib/api';
+import type { AppointmentStatus, PickupStatus, RefillStatus } from '@/lib/api';
 
 const pad = (n: number) => String(n).padStart(2, '0');
 
@@ -43,6 +43,27 @@ export const STATUS_LABEL: Record<AppointmentStatus, string> = {
 };
 
 export const staffTitle = (role: string) => role.charAt(0).toUpperCase() + role.slice(1);
+
+export const formatMoney = (amount: number) => `$${amount.toFixed(2)}`;
+
+export const PICKUP_LABEL: Record<PickupStatus, string> = {
+  pending: 'Pending approval',
+  approved: 'Approved',
+  picked_up: 'Picked up',
+  cancelled: 'Cancelled',
+};
+
+export const REFILL_LABEL: Record<RefillStatus, string> = {
+  pending: 'Pending',
+  approved: 'Approved',
+  denied: 'Denied',
+  cancelled: 'Cancelled',
+};
+
+/** "Dr. Jane Smith" for doctors, "Jane Smith" for everyone else. */
+export const personName = (
+  person: { firstName: string; lastName: string; staffRole?: string } | null | undefined,
+) => (person ? `${person.staffRole === 'doctor' ? 'Dr. ' : ''}${person.firstName} ${person.lastName}` : 'Unknown');
 
 /** Alert.alert does nothing on web, so fall back to window.confirm there. */
 export function confirm(title: string, message: string, confirmLabel = 'Yes'): Promise<boolean> {

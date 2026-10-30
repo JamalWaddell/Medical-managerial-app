@@ -95,6 +95,7 @@ const prescriptionsValidator = {
       staffId: { bsonType: "objectId" },
       prescriptionDate: { bsonType: "date" },
       pickupStatus: { enum: ["pending", "approved", "picked_up", "cancelled"] },
+      refillOf: { bsonType: "objectId" },
       createdAt: { bsonType: "date" },
       updatedAt: { bsonType: "date" },
     },
@@ -111,6 +112,7 @@ const prescriptionDetailsValidator = {
       medicineId: { bsonType: "objectId" },
       dosage: { bsonType: "string", minLength: 1 },
       details: { bsonType: "string" },
+      quantity: { bsonType: ["int", "long"], minimum: 1 },
       createdAt: { bsonType: "date" },
       updatedAt: { bsonType: "date" },
     },
@@ -129,6 +131,27 @@ const medicinesValidator = {
       medicineDescription: { bsonType: "string" },
       quantityInStock: { bsonType: ["int", "long"], minimum: 0 },
       sideEffects: { bsonType: "string" },
+      standardDosage: { bsonType: "string" },
+      createdAt: { bsonType: "date" },
+      updatedAt: { bsonType: "date" },
+    },
+  },
+};
+
+// Refill Requests Collection Validator
+const refillRequestsValidator = {
+  $jsonSchema: {
+    bsonType: "object",
+    required: ["prescriptionId", "patientId", "staffId", "status", "note", "createdAt"],
+    properties: {
+      prescriptionId: { bsonType: "objectId" },
+      patientId: { bsonType: "objectId" },
+      staffId: { bsonType: "objectId" },
+      status: { enum: ["pending", "approved", "denied", "cancelled"] },
+      note: { bsonType: "string" },
+      responseNote: { bsonType: "string" },
+      newPrescriptionId: { bsonType: "objectId" },
+      resolvedAt: { bsonType: "date" },
       createdAt: { bsonType: "date" },
       updatedAt: { bsonType: "date" },
     },
@@ -204,6 +227,7 @@ try {
     ["prescriptions", prescriptionsValidator, [{ patientId: 1, prescriptionDate: -1 }, { staffId: 1, prescriptionDate: -1 }]],
     ["prescriptionDetails", prescriptionDetailsValidator, [{ prescriptionId: 1, medicineId: 1 }]],
     ["medicines", medicinesValidator, [{ medicineName: 1 }]],
+    ["refillRequests", refillRequestsValidator, [{ patientId: 1, createdAt: -1 }, { staffId: 1, status: 1, createdAt: -1 }]],
     ["messages", messagesValidator, [{ patientId: 1, staffId: 1, sentDateTime: 1 }, { appointmentId: 1, sentDateTime: 1 }]],
     ["payments", paymentsValidator, [{ prescriptionId: 1, paymentDate: -1 }]],
   ];
@@ -213,6 +237,17 @@ try {
     for (const index of indexes) await db.collection(name).createIndex(index);
   }
 
+  // One open refill request per prescription, and one open or paid payment per prescription.
+  await db.collection("refillRequests").createIndex({ prescriptionId: 1 }, {
+    name: "refill_pending_unique",
+    unique: true,
+    partialFilterExpression: { status: "pending" },
+  });
+  await db.collection("payments").createIndex({ prescriptionId: 1 }, {
+    name: "payment_active_unique",
+    unique: true,
+    partialFilterExpression: { paymentStatus: { $in: ["pending", "paid"] } },
+  });
   console.log("indexes ready. collections:",
     (await db.listCollections().toArray()).map((c) => c.name).join(", "));
 } finally {

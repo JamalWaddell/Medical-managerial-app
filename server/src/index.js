@@ -11,7 +11,9 @@ import medicalRecordRoutes from "./routes/medical-records.js";
 import medicineRoutes from "./routes/medicines.js";
 import messageRoutes from "./routes/messages.js";
 import paymentRoutes from "./routes/payments.js";
+import patientRoutes from "./routes/patients.js";
 import prescriptionRoutes from "./routes/prescriptions.js";
+import refillRoutes from "./routes/refills.js";
 import staffRoutes from "./routes/staff.js";
 
 /* *******************************************
@@ -43,7 +45,9 @@ app.use(
 app.use("/api/staff", staffRoutes);
 app.use("/api/appointments", appointmentRoutes);
 app.use("/api/medical-records", medicalRecordRoutes);
+app.use("/api/patients", patientRoutes);
 app.use("/api/prescriptions", prescriptionRoutes);
+app.use("/api/refill-requests", refillRoutes);
 app.use("/api/medicines", medicineRoutes);
 app.use("/api/messages", messageRoutes);
 app.use("/api/payments", paymentRoutes);

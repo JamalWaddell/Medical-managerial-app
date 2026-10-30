@@ -82,6 +82,84 @@ export type MedicalRecord = {
   staff?: { firstName: string; lastName: string; staffRole?: StaffRole };
 };
 
+export type PickupStatus = 'pending' | 'approved' | 'picked_up' | 'cancelled';
+export type PaymentStatus = 'pending' | 'paid' | 'failed' | 'refunded';
+export type RefillStatus = 'pending' | 'approved' | 'denied' | 'cancelled';
+
+export type Medicine = {
+  id: string;
+  medicineName: string;
+  medicineType: string;
+  price: number;
+  medicineDescription: string;
+  quantityInStock: number;
+  sideEffects: string;
+  standardDosage: string;
+};
+
+export type PrescriptionItem = {
+  id: string;
+  medicineId: string;
+  medicine: Medicine | null;
+  dosage: string;
+  details: string;
+  quantity: number;
+};
+
+export type PrescriptionPayment = {
+  id: string;
+  amount: number;
+  paymentStatus: PaymentStatus;
+  paymentMethod: string;
+  paymentDate: string;
+};
+
+export type Prescription = {
+  id: string;
+  patientId: string;
+  staffId: string;
+  patient: { id: string; firstName: string; lastName: string; dateOfBirth: string | null } | null;
+  staff: { id: string; firstName: string; lastName: string; staffRole?: StaffRole } | null;
+  prescriptionDate: string;
+  pickupStatus: PickupStatus;
+  refillOf: string | null;
+  details: PrescriptionItem[];
+  total: number;
+  payment: PrescriptionPayment | null;
+};
+
+export type PrescriptionItemInput = {
+  medicineId: string;
+  dosage: string;
+  details: string;
+  quantity: number;
+};
+
+export type PatientSummary = { id: string; firstName: string; lastName: string; dateOfBirth: string };
+
+export type RefillRequest = {
+  id: string;
+  prescriptionId: string;
+  patientId: string;
+  staffId: string;
+  status: RefillStatus;
+  note: string;
+  responseNote: string;
+  newPrescriptionId: string | null;
+  createdAt: string;
+  resolvedAt: string | null;
+  prescription: Prescription | null;
+};
+
+export type Receipt = {
+  paymentId: string;
+  prescriptionId: string;
+  amount: number;
+  paymentDate: string;
+  paymentStatus: PaymentStatus;
+  paymentMethod: string;
+};
+
 export type SignUpInput = {
   firstName: string;
   lastName: string;
@@ -213,6 +291,35 @@ export const api = {
     treatment: string;
     medications?: string[];
   }) => request<{ medicalRecord: MedicalRecord }>('POST', '/medical-records', input),
+
+  medicines: () => request<{ medicines: Medicine[] }>('GET', '/medicines'),
+  updateMedicine: (id: string, input: { price?: number; quantityInStock?: number }) =>
+    request<{ medicine: Medicine }>('PATCH', `/medicines/${id}`, input),
+
+  patients: (search?: string) =>
+    request<{ patients: PatientSummary[] }>('GET', `/patients${search ? `?q=${encodeURIComponent(search)}` : ''}`),
+
+  prescriptions: () => request<{ prescriptions: Prescription[] }>('GET', '/prescriptions'),
+  prescription: (id: string) => request<{ prescription: Prescription }>('GET', `/prescriptions/${id}`),
+  createPrescription: (input: { patientId: string; details: PrescriptionItemInput[] }) =>
+    request<{ prescription: Prescription }>('POST', '/prescriptions', input),
+  addPrescriptionItem: (id: string, item: PrescriptionItemInput) =>
+    request<{ prescriptionDetail: PrescriptionItem }>('POST', `/prescriptions/${id}/details`, item),
+  removePrescriptionItem: (id: string, detailId: string) =>
+    request<null>('DELETE', `/prescriptions/${id}/details/${detailId}`),
+  setPickupStatus: (id: string, pickupStatus: 'approved' | 'picked_up' | 'cancelled') =>
+    request<{ prescription: Prescription }>('PATCH', `/prescriptions/${id}/pickup-status`, { pickupStatus }),
+
+  createPayment: (prescriptionId: string, paymentMethod: string) =>
+    request<{ payment: { id: string; amount: number } }>('POST', '/payments', { prescriptionId, paymentMethod }),
+  processPayment: (paymentId: string) => request<unknown>('POST', `/payments/${paymentId}/process`, {}),
+  receipt: (paymentId: string) => request<{ receipt: Receipt }>('GET', `/payments/${paymentId}/receipt`),
+
+  refillRequests: () => request<{ refillRequests: RefillRequest[] }>('GET', '/refill-requests'),
+  requestRefill: (prescriptionId: string, note: string) =>
+    request<{ refillRequest: RefillRequest }>('POST', '/refill-requests', { prescriptionId, note }),
+  resolveRefill: (id: string, status: 'approved' | 'denied' | 'cancelled', responseNote = '') =>
+    request<{ refillRequest: RefillRequest }>('PATCH', `/refill-requests/${id}`, { status, responseNote }),
 };
 
 export const errorMessage = (err: unknown) => (err instanceof Error ? err.message : 'Something went wrong');
