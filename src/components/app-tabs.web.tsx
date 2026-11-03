@@ -6,7 +6,7 @@ import {
   TabTrigger,
   TabTriggerSlotProps,
 } from 'expo-router/ui';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, PressableProps, StyleSheet, View } from 'react-native';
 
 import { ThemedText } from './themed-text';
 import { ThemedView } from './themed-view';
@@ -23,7 +23,7 @@ export default function AppTabs() {
     <Tabs>
       <TabSlot style={{ height: '100%' }} />
 
-      // Tabs Holding Pages for Home, Appointments Prescriptions etc..
+      {/* Tabs Holding Pages for Home, Appointments Prescriptions etc.. */}
       <TabList asChild>
         <CustomTabList>
            <TabTrigger name="index" href="/" asChild>
@@ -50,7 +50,7 @@ export default function AppTabs() {
 // Render a tab trigger using the web tab styling.
 export function TabButton({ children, isFocused, ...props }: TabTriggerSlotProps) {
   return (
-    <Pressable {...props} style={({ pressed }) => pressed && styles.pressed}>
+    <Pressable {...(props as PressableProps)} style={({ pressed }) => pressed && styles.pressed}>
       <ThemedView
         type={isFocused ? 'backgroundSelected' : 'backgroundElement'}
         style={styles.tabButtonView}>

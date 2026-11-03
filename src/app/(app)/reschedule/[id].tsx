@@ -71,7 +71,7 @@ export default function RescheduleAppointmentScreen() {
         Currently {formatDate(appointment.date)} at {formatTime(appointment.time)}
       </ThemedText>
 
-    // Choose new slot
+    {/* Choose new slot */}
       <SlotPicker
         key={pickerKey}
         staffId={appointment.staff.id}
@@ -87,7 +87,7 @@ export default function RescheduleAppointmentScreen() {
         </ThemedText>
       ) : null}
 
-      // Confirm new time
+      {/* Confirm new time */}
       <Button label="Confirm new time" onPress={submit} loading={busy} />
       {user?.role === 'patient' ? (
         <ThemedText type="small" themeColor="textSecondary">

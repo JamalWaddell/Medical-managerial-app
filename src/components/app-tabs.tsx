@@ -11,7 +11,7 @@ export default function AppTabs() {
   // Read the device color scheme for native tab styling.
   const scheme = useColorScheme();
   // Choose tab colors that match the active theme.
-  const colors = Colors[scheme === 'unspecified' ? 'light' : scheme];
+  const colors = Colors[scheme === 'dark' ? 'dark' : 'light'];
 
   // Match the tab bar colors to the active app theme.
   return (
@@ -20,7 +20,7 @@ export default function AppTabs() {
       indicatorColor={colors.backgroundElement}
       labelStyle={{ selected: { color: colors.text } }}>
 
-// Home Tab
+      {/* Home Tab */}
       <NativeTabs.Trigger name="index">
         <NativeTabs.Trigger.Label>Home</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon
@@ -29,7 +29,7 @@ export default function AppTabs() {
         />
       </NativeTabs.Trigger>
 
-// Appointments
+      {/* Appointments */}
       <NativeTabs.Trigger name="appointments">
         <NativeTabs.Trigger.Label>Appointments</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon
@@ -38,7 +38,7 @@ export default function AppTabs() {
         />
       </NativeTabs.Trigger>
       
-// Prescription Tab
+      {/* Prescription Tab */}
       <NativeTabs.Trigger name="prescriptions">
         <NativeTabs.Trigger.Label>Prescriptions</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon
@@ -47,7 +47,7 @@ export default function AppTabs() {
         />
       </NativeTabs.Trigger>
 
-// Chat Tab
+      {/* Chat Tab */}
       <NativeTabs.Trigger name="chat">
         <NativeTabs.Trigger.Label>Chat</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon
@@ -56,7 +56,7 @@ export default function AppTabs() {
         />
       </NativeTabs.Trigger>
 
-// Profile Tab
+      {/* Profile Tab */}
       <NativeTabs.Trigger name="profile">
         <NativeTabs.Trigger.Label>Profile</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon
