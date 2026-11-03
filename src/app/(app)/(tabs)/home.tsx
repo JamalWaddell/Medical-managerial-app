@@ -23,7 +23,7 @@ export default function HomeScreen() {
           label="View Medical Records"
           variant="primary"
           style={styles.recordsButton}
-          onPress={() => router.push('/medicalRecords')}
+          onPress={() => router.push('/medical-records')}
         />
       )}>
       <ThemedText type="subtitle">Home</ThemedText>

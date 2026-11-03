@@ -58,6 +58,8 @@ export const publicUser = (u) => ({
   emailAddress: u.emailAddress,
   phoneNumber: u.phoneNumber,
   dateOfBirth: u.dateOfBirth.toISOString().slice(0, 10),
+  gender: u.gender,
+  address: u.address,
   role: u.role,
   staffRole: u.staffRole,
 });

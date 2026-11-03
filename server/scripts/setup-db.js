@@ -19,6 +19,8 @@ const usersValidator = {
       lastName: { bsonType: "string", minLength: 1 },
       emailAddress: { bsonType: "string", pattern: "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$" },
       phoneNumber: { bsonType: "string" },
+      gender: { bsonType: "string", maxLength: 80 },
+      address: { bsonType: "string", maxLength: 300 },
       passwordHash: { bsonType: "string" },
       dateOfBirth: { bsonType: "date" },
       role: { enum: ["patient", "staff", "admin"] },

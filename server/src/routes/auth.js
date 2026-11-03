@@ -20,6 +20,8 @@ const signupSchema = z.object({
   lastName: z.string().trim().min(1, "Last name is required"),
   emailAddress: email,
   phoneNumber: z.string().trim().min(7, "Enter a valid phone number"),
+  gender: z.string().trim().max(80).optional(),
+  address: z.string().trim().max(300).optional(),
   password: z.string().min(8, "Password must be at least 8 characters"),
   dateOfBirth: z.string().refine(
     (d) => isValidDate(d) && new Date(d) < new Date(),
@@ -38,6 +40,8 @@ router.post("/signup", async (req, res, next) => {
       lastName: body.lastName,
       emailAddress: body.emailAddress,
       phoneNumber: body.phoneNumber,
+      ...(body.gender ? { gender: body.gender } : {}),
+      ...(body.address ? { address: body.address } : {}),
       passwordHash: await bcrypt.hash(body.password, 12),
       dateOfBirth: new Date(`${body.dateOfBirth}T00:00:00Z`),
       role: "patient",

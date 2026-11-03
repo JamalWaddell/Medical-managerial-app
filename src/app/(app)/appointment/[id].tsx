@@ -114,7 +114,7 @@ export default function AppointmentDetailsScreen() {
     try {
       await api.setStatus(a.id, 'completed');
       setAppointment({ ...a, status: 'completed' });
-      router.push({ pathname: '/medicalRecords', params: { appointmentId: a.id } });
+      router.push({ pathname: '/medical-records', params: { appointmentId: a.id } });
     } catch (err) {
       notify("Couldn't complete appointment", errorMessage(err));
     } finally {

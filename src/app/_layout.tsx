@@ -18,6 +18,7 @@ function RootStack() {
   // Keep signed-out and signed-in screens in separate route groups.
   return (
     <Stack screenOptions={{ headerShown: false }}>
+      <Stack.Screen name="index" />
       <Stack.Protected guard={!user}>
         <Stack.Screen name="(auth)" />
       </Stack.Protected>

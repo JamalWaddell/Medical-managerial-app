@@ -12,6 +12,8 @@ export type User = {
   emailAddress: string;
   phoneNumber: string;
   dateOfBirth: string;
+  gender?: string;
+  address?: string;
   role: Role;
   staffRole?: StaffRole;
 };
@@ -38,6 +40,8 @@ export type Appointment = {
     phoneNumber: string;
     emailAddress: string;
     dateOfBirth: string;
+    gender?: string;
+    address?: string;
   };
   staff: { id: string; firstName: string; lastName: string; staffRole: StaffRole };
 };
@@ -77,8 +81,17 @@ export type MedicalRecord = {
   treatment: string;
   medications?: string[];
   dateRecorded: string;
+  updatedAt?: string;
   appointment?: { date: string; time: string; reason: string };
-  patient?: { firstName: string; lastName: string };
+  patient?: {
+    firstName: string;
+    lastName: string;
+    dateOfBirth?: string;
+    gender?: string;
+    phoneNumber?: string;
+    emailAddress?: string;
+    address?: string;
+  };
   staff?: { firstName: string; lastName: string; staffRole?: StaffRole };
 };
 
@@ -167,6 +180,8 @@ export type SignUpInput = {
   phoneNumber: string;
   password: string;
   dateOfBirth: string;
+  gender?: string;
+  address?: string;
 };
 
 /**
@@ -187,9 +202,12 @@ const REQUEST_TIMEOUT_MS = 10_000;
 let authToken: string | null = null;
 let onUnauthorized: (() => void) | null = null;
 
+// The request helper attaches this token to each API call when one is available.
 export const setAuthToken = (token: string | null) => {
   authToken = token;
 };
+
+// Lets the app clear an expired session when an authenticated request returns 401.
 export const setUnauthorizedHandler = (handler: (() => void) | null) => {
   onUnauthorized = handler;
 };
@@ -197,12 +215,14 @@ export const setUnauthorizedHandler = (handler: (() => void) | null) => {
 export class ApiError extends Error {
   constructor(
     message: string,
+    // Uses 0 when a network or timeout error prevented an HTTP response.
     public status: number,
   ) {
     super(message);
   }
 }
 
+// Shared transport for API calls: adds auth, enforces a timeout, and normalizes errors.
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
   // Without a timeout, an unreachable server leaves the UI spinning forever.
   const controller = new AbortController();
@@ -291,6 +311,13 @@ export const api = {
     treatment: string;
     medications?: string[];
   }) => request<{ medicalRecord: MedicalRecord }>('POST', '/medical-records', input),
+  medicalRecord: (id: string) =>
+    request<{ medicalRecord: MedicalRecord }>('GET', `/medical-records/${encodeURIComponent(id)}`),
+  // The server updates updatedAt when a record is successfully changed.
+  updateMedicalRecord: (
+    id: string,
+    input: { symptoms: string; notes: string; treatment: string; medications?: string[] },
+  ) => request<{ medicalRecord: MedicalRecord }>('PATCH', `/medical-records/${encodeURIComponent(id)}`, input),
 
   medicines: () => request<{ medicines: Medicine[] }>('GET', '/medicines'),
   updateMedicine: (id: string, input: { price?: number; quantityInStock?: number }) =>
@@ -299,7 +326,11 @@ export const api = {
   patients: (search?: string) =>
     request<{ patients: PatientSummary[] }>('GET', `/patients${search ? `?q=${encodeURIComponent(search)}` : ''}`),
 
-  prescriptions: () => request<{ prescriptions: Prescription[] }>('GET', '/prescriptions'),
+  prescriptions: (patientId?: string) =>
+    request<{ prescriptions: Prescription[] }>(
+      'GET',
+      `/prescriptions${patientId ? `?patientId=${encodeURIComponent(patientId)}` : ''}`,
+    ),
   prescription: (id: string) => request<{ prescription: Prescription }>('GET', `/prescriptions/${id}`),
   createPrescription: (input: { patientId: string; details: PrescriptionItemInput[] }) =>
     request<{ prescription: Prescription }>('POST', '/prescriptions', input),

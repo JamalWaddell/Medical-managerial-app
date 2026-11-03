@@ -53,6 +53,8 @@ export default function SignupScreen() {
   const [phoneNumber, setPhoneNumber] = useState('');
   // Store the date of birth entered in the form.
   const [dateOfBirth, setDateOfBirth] = useState('');
+  const [gender, setGender] = useState('');
+  const [address, setAddress] = useState('');
   // Store the password entered in the form.
   const [password, setPassword] = useState('');
   // Store the repeated password for confirmation.
@@ -90,6 +92,8 @@ export default function SignupScreen() {
         emailAddress: emailAddress.trim(),
         phoneNumber: phoneNumber.trim(),
         dateOfBirth: dateOfBirth.trim(),
+        ...(gender.trim() ? { gender: gender.trim() } : {}),
+        ...(address.trim() ? { address: address.trim() } : {}),
         password,
       });
     } catch (err) {
@@ -138,6 +142,8 @@ export default function SignupScreen() {
           keyboardType="number-pad"
           maxLength={10}
         />
+        <TextField label="Gender (optional)" value={gender} onChangeText={setGender} maxLength={80} />
+        <TextField label="Address (optional)" value={address} onChangeText={setAddress} multiline maxLength={300} />
         <TextField
           label="Password"
           value={password}

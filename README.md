@@ -5,20 +5,20 @@
 ## Requirements
 
 1. Node.js and npm
-2. A MongoDB database (local or hosted) and its connection URI (UNTIL WE MAKE A SHARE DATABASE)
-3. For mobile testing: Expo Go on a phone, with the phone and development computer on the same Wi-Fi
-4. VS Code (BEST CHOICE)
+2. A MongoDB database (local or hosted) and its connection URI (ONLY WHEN SETTING UP PERSONAL DATABASE)
+3. For mobile testing: Expo Go on a ios or android device, with the phone and development computer on the same Wi-Fi
+4. IDE: VS Code (BEST CHOICE)
 
 ## 1. Install the app dependencies
 
-Open Terminal in 'Clinix' project folder:
+Open Terminal in 'Medical-managerial-app' project folder:
 
 Run:-   npm install
 
 
 ## 2. Install and configure the server
 
-Open a second terminal in the `Clinix\server` folder and install its dependencies:
+Open a second terminal in the `Medical-managerial-app\server` folder and install its dependencies:
 
 
 Run:-  npm install
@@ -43,7 +43,7 @@ Do not commit 'server\.env' or share its secrets.
 
 This uses the connection settings in `server\.env`.
 
-Still in the `Clinix\server` terminal, create the database collections and add the starting medicines:
+Still in the `Medical-managerial-app\server` terminal, create the database collections and add the starting medicines:
 
 
 Run:- npm run db:setup
@@ -54,7 +54,7 @@ Run:- npm run db:seed
 
 ## 3. Start the API server
 
-In the same `Clinix\server` terminal:
+In the same `Medical-managerial-app\server` terminal:
 
 
 Run:-   npm run dev
@@ -64,7 +64,7 @@ Leave this terminal running. The API listens on port `4000` by default.
 
 ## 4. Start the Expo app
 
-Open a third terminal in the `Clinix` project folder:
+Open a third terminal in the `Medical-managerial-app` project folder:
 
 
 Run:- npx expo start

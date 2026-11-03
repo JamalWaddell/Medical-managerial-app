@@ -46,6 +46,8 @@ function toDto(a) {
       phoneNumber: a.patient.phoneNumber,
       emailAddress: a.patient.emailAddress,
       dateOfBirth: a.patient.dateOfBirth,
+      gender: a.patient.gender,
+      address: a.patient.address,
     },
     staff: {
       id: a.staff._id.toString(),
