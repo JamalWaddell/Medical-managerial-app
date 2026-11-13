@@ -12,6 +12,10 @@ import { useAuth } from '@/context/auth';
 import { api, errorMessage, type ChatConversation, type ChatMessage } from '@/lib/api';
 import { confirm, formatDate, formatTime, notify } from '@/lib/format';
 
+/* *******************************************
+                Messages Screen
+   ******************************************* */
+
 export default function MessagesScreen() {
   const params = useLocalSearchParams<{ appointmentId?: string }>();
   const appointmentId = Array.isArray(params.appointmentId) ? params.appointmentId[0] : params.appointmentId;

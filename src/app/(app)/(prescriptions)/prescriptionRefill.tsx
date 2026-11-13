@@ -17,6 +17,7 @@ import { notify, personName } from '@/lib/format';
           Request a Refill Screen
    ******************************************* */
 
+// Lets patients request refills for prescriptions they have picked up.
 export default function PrescriptionRefillScreen() {
   // A prescription can be preselected by opening this screen from its details page.
   const { prescriptionId } = useLocalSearchParams<{ prescriptionId?: string }>();

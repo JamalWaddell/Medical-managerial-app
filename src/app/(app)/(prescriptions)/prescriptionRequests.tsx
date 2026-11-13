@@ -29,6 +29,7 @@ function Field({ label, value }: { label: string; value: string }) {
   );
 }
 
+// Displays refill requests and role-specific review actions.
 export default function PrescriptionRequestsScreen() {
   const router = useRouter();
   // Patients see their own requests; staff and administrators review them.

@@ -5,11 +5,13 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ThemedText } from '@/components/themed-text';
 import { Button } from '@/components/ui/button';
+import { Chip } from '@/components/ui/chip';
 import { Screen } from '@/components/ui/screen';
 import { TextField } from '@/components/ui/text-field';
 import { Spacing } from '@/constants/theme';
 import { useAuth } from '@/context/auth';
 import { errorMessage } from '@/lib/api';
+import type { StaffRole } from '@/lib/api';
 
 /* *******************************************
                Sign up Screen
@@ -39,10 +41,12 @@ function formatPhoneInput(text: string) {
 const DOB_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 const PHONE_PATTERN = /^\(\d{3}\)-\d{3}-\d{4}$/;
 
-// Render the patient signup form and validate its input.
+// Render the account signup form and validate its input.
 export default function SignupScreen() {
   // Get the registration action from the shared auth context.
   const { signUp } = useAuth();
+  const [accountType, setAccountType] = useState<'patient' | 'practitioner'>('patient');
+  const [staffRole, setStaffRole] = useState<StaffRole>('doctor');
   // Store the first name entered in the form.
   const [firstName, setFirstName] = useState('');
   // Store the last name entered in the form.
@@ -64,12 +68,13 @@ export default function SignupScreen() {
   // Track whether a signup request is in progress.
   const [busy, setBusy] = useState(false);
 
-  // Validate the form before creating the patient account.
+  // Validate the form before creating the selected account type.
   function validate() {
     if (!firstName.trim() || !lastName.trim()) return 'Enter your first and last name';
     if (!EMAIL_PATTERN.test(emailAddress.trim())) return 'Enter a valid email address';
     if (!PHONE_PATTERN.test(phoneNumber.trim())) return 'Enter a valid phone number';
     if (!DOB_PATTERN.test(dateOfBirth.trim())) return 'Enter your date of birth as YYYY-MM-DD';
+    if (!address.trim()) return 'Enter your address';
     if (password.length < 8) return 'Password must be at least 8 characters';
     if (password !== confirmPassword) return "Passwords don't match";
     return null;
@@ -93,8 +98,10 @@ export default function SignupScreen() {
         phoneNumber: phoneNumber.trim(),
         dateOfBirth: dateOfBirth.trim(),
         ...(gender.trim() ? { gender: gender.trim() } : {}),
-        ...(address.trim() ? { address: address.trim() } : {}),
+        address: address.trim(),
         password,
+        accountType,
+        ...(accountType === 'practitioner' ? { staffRole } : {}),
       });
     } catch (err) {
       setError(errorMessage(err));
@@ -110,6 +117,28 @@ export default function SignupScreen() {
           <ThemedText type="subtitle">Create your account</ThemedText>
           <ThemedText themeColor="textSecondary">Book and manage clinic visits in one place.</ThemedText>
         </View>
+
+        <ThemedText type="smallBold">I am registering as</ThemedText>
+        <View style={styles.choices}>
+          <Chip label="Patient" selected={accountType === 'patient'} onPress={() => setAccountType('patient')} />
+          <Chip label="Practitioner" selected={accountType === 'practitioner'} onPress={() => setAccountType('practitioner')} />
+        </View>
+        {accountType === 'patient' ? (
+          <ThemedText type="small" themeColor="textSecondary">
+            Your account will be connected to this clinic when you register.
+          </ThemedText>
+        ) : (
+          <>
+            <ThemedText type="small" themeColor="textSecondary">
+              Practitioner access requires administrator approval. Until approved, you cannot access patient or clinic information.
+            </ThemedText>
+            <ThemedText type="smallBold">Practitioner role</ThemedText>
+            <View style={styles.choices}>
+              <Chip label="Doctor" selected={staffRole === 'doctor'} onPress={() => setStaffRole('doctor')} />
+              <Chip label="Nurse" selected={staffRole === 'nurse'} onPress={() => setStaffRole('nurse')} />
+            </View>
+          </>
+        )}
 
         <TextField label="First name" value={firstName} onChangeText={setFirstName} autoComplete="given-name" textContentType="givenName" />
         <TextField label="Last name" value={lastName} onChangeText={setLastName} autoComplete="family-name" textContentType="familyName" />
@@ -143,7 +172,7 @@ export default function SignupScreen() {
           maxLength={10}
         />
         <TextField label="Gender (optional)" value={gender} onChangeText={setGender} maxLength={80} />
-        <TextField label="Address (optional)" value={address} onChangeText={setAddress} multiline maxLength={300} />
+        <TextField label="Address" value={address} onChangeText={setAddress} multiline maxLength={300} hint="Required." />
         <TextField
           label="Password"
           value={password}
@@ -188,5 +217,6 @@ export default function SignupScreen() {
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   header: { gap: Spacing.one, marginTop: Spacing.four },
+  choices: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
   footer: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: Spacing.two },
 });

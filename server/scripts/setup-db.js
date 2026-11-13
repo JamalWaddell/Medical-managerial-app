@@ -23,9 +23,15 @@ const usersValidator = {
       address: { bsonType: "string", maxLength: 300 },
       passwordHash: { bsonType: "string" },
       dateOfBirth: { bsonType: "date" },
-      role: { enum: ["patient", "staff", "admin"] },
+      role: { enum: ["patient", "staff", "admin", "pending_practitioner"] },
       staffRole: { enum: ["doctor", "nurse"] },
+      requestedStaffRole: { enum: ["doctor", "nurse"] },
+      applicationStatus: { enum: ["pending", "approved", "denied"] },
       isActive: { bsonType: "bool" },
+      passwordResetRequestStatus: { enum: ["requested", "issued"] },
+      passwordResetRequestedAt: { bsonType: "date" },
+      passwordResetTempHash: { bsonType: "string" },
+      passwordResetExpiresAt: { bsonType: "date" },
       createdAt: { bsonType: "date" },
       updatedAt: { bsonType: "date" },
     },
@@ -61,6 +67,7 @@ const appointmentsValidator = {
           },
         },
       },
+      statusUpdatedAt: { bsonType: "date" },
       createdAt: { bsonType: "date" },
       updatedAt: { bsonType: "date" },
     },
@@ -215,6 +222,7 @@ try {
   await ensureCollection(db, "users", usersValidator);
   await db.collection("users").createIndex({ emailAddress: 1 }, { unique: true });
   await db.collection("users").createIndex({ role: 1 });
+  await db.collection("users").createIndex({ passwordResetRequestStatus: 1, passwordResetRequestedAt: 1 });
 
   await ensureCollection(db, "appointments", appointmentsValidator);
   const appts = db.collection("appointments");

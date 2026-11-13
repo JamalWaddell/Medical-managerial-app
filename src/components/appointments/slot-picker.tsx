@@ -1,3 +1,7 @@
+/* *******************************************
+               Appointment Slot Picker
+   ******************************************* */
+
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, View } from 'react-native';
 
@@ -18,12 +22,14 @@ type Props = {
 
 const DAYS_SHOWN = 14;
 
+// Lets users choose an available appointment date and time.
 export function SlotPicker({ staffId, ignoreAppointmentId, date, time, onChange }: Props) {
   // Results are tagged with the query they answer, so stale responses are ignored without resetting state in the effect.
   const [result, setResult] = useState<{ key: string; slots?: string[]; error?: string } | null>(null);
   const dates = upcomingDates(DAYS_SHOWN);
   const queryKey = `${staffId}|${date}|${ignoreAppointmentId ?? ''}`;
 
+  // Fetches availability for the selected date and ignores stale responses.
   useEffect(() => {
     if (!date) return;
     let stale = false;

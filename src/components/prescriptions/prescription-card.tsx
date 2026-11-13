@@ -1,3 +1,7 @@
+/* *******************************************
+              Prescription Card Component
+   ******************************************* */
+
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';

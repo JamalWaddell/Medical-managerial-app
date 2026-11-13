@@ -1,3 +1,7 @@
+/* *******************************************
+              Prescription Refill Routes
+   ******************************************* */
+
 import { Router } from "express";
 import { ObjectId } from "mongodb";
 import { z } from "zod";
@@ -11,14 +15,10 @@ import {
 } from "../prescription-helpers.js";
 import { httpError } from "../slots.js";
 
-/* ***************************************************************
-    Refill request routes: patients ask, staff approve or deny
-   *************************************************************** */
-
 const router = Router();
 
 // All routes in this file require the user to be authenticated.
-router.use(requireAuth);
+router.use(requireAuth, requireRole("patient", "staff"));
 
 // Which refill requests a user can see: patients their own, staff the ones for prescriptions they wrote.
 function scopeFor(user) {

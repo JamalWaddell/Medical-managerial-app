@@ -1,9 +1,10 @@
 import bcrypt from "bcryptjs";
+import { randomInt } from "node:crypto";
 import { Router } from "express";
 import { ObjectId } from "mongodb";
 import { z } from "zod";
 import { appointments, users } from "../db.js";
-import { requireAuth, requireRole } from "../middleware.js";
+import { publicUser, requireAuth, requireRole } from "../middleware.js";
 import { assertBookable, httpError } from "../slots.js";
 
 /* ********************************************************
@@ -17,15 +18,252 @@ router.use(requireAuth, requireRole("admin"));
 // Email and staff role validation schemas for creating/updating users.
 const emailSchema = z.string().trim().toLowerCase().email();
 const staffRoleSchema = z.enum(["doctor", "nurse"]);
+const managedRoleSchema = z.enum(["patient", "staff", "admin"]);
+const temporaryPasswordCharacters = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
+
+function parseDateOfBirth(value) {
+  const date = new Date(`${value}T00:00:00Z`);
+  const today = new Date();
+  today.setUTCHours(0, 0, 0, 0);
+  if (Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== value || date >= today) {
+    throw httpError(400, "Date of birth must be a past date in YYYY-MM-DD format");
+  }
+  return date;
+}
+
+async function ensureAdminCanLoseAccess(current, nextRole, nextActive, actor) {
+  if (
+    current.role !== "admin" ||
+    current.isActive === false ||
+    (nextRole === "admin" && nextActive)
+  ) return;
+  if (current._id.equals(actor._id)) throw httpError(409, "You cannot remove your own administrator access");
+  const activeAdmins = await users().countDocuments({ role: "admin", isActive: { $ne: false } });
+  if (activeAdmins <= 1) throw httpError(409, "The last active administrator cannot be removed or deactivated");
+}
+
+// GET /admin/practitioner-applications: list practitioner accounts awaiting review.
+router.get("/practitioner-applications", async (_req, res, next) => {
+  try {
+    const applications = await users().find({
+      role: "pending_practitioner",
+      applicationStatus: "pending",
+    })
+      .project({ passwordHash: 0 })
+      .sort({ createdAt: 1 })
+      .toArray();
+    res.json({
+      applications: applications.map((user) => ({
+        ...publicUser(user),
+        createdAt: user.createdAt,
+      })),
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// PATCH /admin/practitioner-applications/:id: approve or deny a practitioner application.
+router.patch("/practitioner-applications/:id", async (req, res, next) => {
+  try {
+    if (!ObjectId.isValid(req.params.id)) throw httpError(404, "Practitioner application not found");
+    const { decision } = z.object({
+      decision: z.enum(["approved", "denied"]),
+    }).parse(req.body);
+    const applicationId = new ObjectId(req.params.id);
+    const current = await users().findOne({
+      _id: applicationId,
+      role: "pending_practitioner",
+      applicationStatus: "pending",
+    });
+    if (!current) throw httpError(404, "Pending practitioner application not found");
+
+    const set = {
+      role: decision === "approved" ? "staff" : "pending_practitioner",
+      applicationStatus: decision,
+      updatedAt: new Date(),
+    };
+    if (decision === "approved") set.staffRole = current.requestedStaffRole;
+    const update = { $set: set };
+    if (decision === "approved") update.$unset = { requestedStaffRole: "" };
+    const updated = await users().findOneAndUpdate(
+      { _id: applicationId, role: "pending_practitioner", applicationStatus: "pending" },
+      update,
+      { returnDocument: "after", projection: { passwordHash: 0 } },
+    );
+    if (!updated) throw httpError(409, "This application was just reviewed; refresh and try again");
+    res.json({ user: publicUser(updated) });
+  } catch (err) {
+    next(err);
+  }
+});
 
 /// GET /admin/users: list all users (patients, staff, admins) without password hashes.
 router.get("/users", async (_req, res, next) => {
   try {
-    const list = await users().find({})
+    const list = await users().find({ role: { $in: ["patient", "staff", "admin"] } })
       .project({ passwordHash: 0 })
       .sort({ lastName: 1, firstName: 1 })
       .toArray();
-    res.json({ users: list });
+    res.json({ users: list.map(publicUser) });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.get("/password-reset-requests", async (_req, res, next) => {
+  try {
+    const requests = await users().find({
+      role: { $in: ["patient", "staff", "admin"] },
+      isActive: { $ne: false },
+      passwordResetRequestStatus: { $in: ["requested", "issued"] },
+    })
+      .project({
+        _id: 1,
+        firstName: 1,
+        lastName: 1,
+        emailAddress: 1,
+        passwordResetRequestStatus: 1,
+        passwordResetRequestedAt: 1,
+        passwordResetExpiresAt: 1,
+      })
+      .sort({ passwordResetRequestedAt: 1 })
+      .toArray();
+
+    res.json({
+      requests: requests.map((user) => ({
+        userId: user._id.toString(),
+        firstName: user.firstName,
+        lastName: user.lastName,
+        emailAddress: user.emailAddress,
+        status: user.passwordResetRequestStatus,
+        requestedAt: user.passwordResetRequestedAt,
+        expiresAt: user.passwordResetExpiresAt ?? null,
+      })),
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post("/password-reset-requests/:id/close", async (req, res, next) => {
+  try {
+    if (!ObjectId.isValid(req.params.id)) throw httpError(404, "Password reset request not found");
+    const { requestedAt } = z.object({ requestedAt: z.string().datetime() }).parse(req.body);
+    const result = await users().updateOne(
+      {
+        _id: new ObjectId(req.params.id),
+        role: { $in: ["patient", "staff", "admin"] },
+        passwordResetRequestStatus: { $in: ["requested", "issued"] },
+        passwordResetRequestedAt: new Date(requestedAt),
+      },
+      {
+        $set: { updatedAt: new Date() },
+        $unset: {
+          passwordResetRequestStatus: "",
+          passwordResetRequestedAt: "",
+          passwordResetTempHash: "",
+          passwordResetExpiresAt: "",
+        },
+      },
+    );
+    if (!result.matchedCount) throw httpError(409, "This reset request changed. Refresh and try again.");
+    res.json({ closed: true });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post("/password-reset-requests/:id/generate", async (req, res, next) => {
+  try {
+    if (!ObjectId.isValid(req.params.id)) throw httpError(404, "Password reset request not found");
+    const userId = new ObjectId(req.params.id);
+    const current = await users().findOne({
+      _id: userId,
+      role: { $in: ["patient", "staff", "admin"] },
+      isActive: { $ne: false },
+      passwordResetRequestStatus: { $in: ["requested", "issued"] },
+    });
+    if (!current) throw httpError(404, "Password reset request not found");
+
+    const temporaryPassword = Array.from(
+      { length: 8 },
+      () => temporaryPasswordCharacters[randomInt(temporaryPasswordCharacters.length)],
+    ).join("");
+    const now = new Date();
+    const expiresAt = new Date(now.getTime() + 60 * 60 * 1000);
+    const updated = await users().findOneAndUpdate(
+      {
+        _id: userId,
+        isActive: { $ne: false },
+        passwordResetRequestStatus: { $in: ["requested", "issued"] },
+        passwordResetRequestedAt: current.passwordResetRequestedAt,
+      },
+      {
+        $set: {
+          passwordResetRequestStatus: "issued",
+          passwordResetTempHash: await bcrypt.hash(temporaryPassword, 12),
+          passwordResetExpiresAt: expiresAt,
+          updatedAt: now,
+        },
+      },
+      { returnDocument: "after", projection: { _id: 1 } },
+    );
+    if (!updated) throw httpError(409, "This reset request changed. Refresh and try again.");
+
+    res.json({ temporaryPassword, expiresAt: expiresAt.toISOString() });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// POST /admin/users: create a patient, staff, or administrator account.
+router.post("/users", async (req, res, next) => {
+  try {
+    const body = z.object({
+      firstName: z.string().trim().min(1),
+      lastName: z.string().trim().min(1),
+      emailAddress: emailSchema,
+      phoneNumber: z.string().trim().min(7),
+      dateOfBirth: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+      gender: z.string().trim().max(80).optional(),
+      address: z.string().trim().min(1, "Address is required").max(300),
+      password: z.string().min(8),
+      role: managedRoleSchema,
+      staffRole: staffRoleSchema.optional(),
+    }).superRefine((value, ctx) => {
+      if (value.role === "staff" && !value.staffRole) {
+        ctx.addIssue({ code: "custom", path: ["staffRole"], message: "Choose doctor or nurse for staff accounts" });
+      }
+      if (value.role !== "staff" && value.staffRole) {
+        ctx.addIssue({ code: "custom", path: ["staffRole"], message: "Only staff accounts can have a staff role" });
+      }
+    }).parse(req.body);
+
+    const now = new Date();
+    const account = {
+      firstName: body.firstName,
+      lastName: body.lastName,
+      emailAddress: body.emailAddress,
+      phoneNumber: body.phoneNumber,
+      ...(body.gender ? { gender: body.gender } : {}),
+      address: body.address,
+      passwordHash: await bcrypt.hash(body.password, 12),
+      dateOfBirth: parseDateOfBirth(body.dateOfBirth),
+      role: body.role,
+      ...(body.role === "staff" ? { staffRole: body.staffRole } : {}),
+      isActive: true,
+      createdAt: now,
+      updatedAt: now,
+    };
+
+    try {
+      const { insertedId } = await users().insertOne(account);
+      res.status(201).json({ user: publicUser({ ...account, _id: insertedId }) });
+    } catch (err) {
+      if (err.code === 11000) throw httpError(409, "An account with that email already exists");
+      throw err;
+    }
   } catch (err) {
     next(err);
   }
@@ -39,6 +277,7 @@ router.post("/staff", async (req, res, next) => {
       lastName: z.string().trim().min(1),
       emailAddress: emailSchema,
       phoneNumber: z.string().trim().min(7),
+      address: z.string().trim().min(1, "Address is required").max(300),
       password: z.string().min(8),
       dateOfBirth: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
       staffRole: staffRoleSchema,
@@ -56,6 +295,7 @@ router.post("/staff", async (req, res, next) => {
       lastName: body.lastName,
       emailAddress: body.emailAddress,
       phoneNumber: body.phoneNumber,
+      address: body.address,
       passwordHash: await bcrypt.hash(body.password, 12),
       dateOfBirth,
       role: "staff",
@@ -91,12 +331,20 @@ router.post("/staff", async (req, res, next) => {
   }
 });
 
-// PATCH /admin/users/:id: update a user's role, staff role, or active status.
+// PATCH /admin/users/:id: update account details, role, password, or active status.
 router.patch("/users/:id", async (req, res, next) => {
   try {
     if (!ObjectId.isValid(req.params.id)) throw httpError(404, "User not found");
     const body = z.object({
-      role: z.enum(["patient", "staff", "admin"]).optional(),
+      firstName: z.string().trim().min(1).optional(),
+      lastName: z.string().trim().min(1).optional(),
+      emailAddress: emailSchema.optional(),
+      phoneNumber: z.string().trim().min(7).optional(),
+      dateOfBirth: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+      gender: z.string().trim().max(80).optional(),
+      address: z.string().trim().max(300).optional(),
+      password: z.string().min(8).optional(),
+      role: managedRoleSchema.optional(),
       staffRole: staffRoleSchema.optional(),
       isActive: z.boolean().optional(),
     }).refine((value) => Object.keys(value).length > 0, "Provide at least one field to update").parse(req.body);
@@ -109,34 +357,87 @@ router.patch("/users/:id", async (req, res, next) => {
     }
     if (nextRole !== "staff" && body.staffRole) throw httpError(400, "Only staff accounts can have a staff role");
 
-    const losesAdminAccess = current.role === "admin" &&
-      (nextRole !== "admin" || body.isActive === false);
-    if (losesAdminAccess) {
-      if (current._id.equals(req.user._id)) throw httpError(409, "You cannot remove your own administrator access");
-      const activeAdmins = await users().countDocuments({ role: "admin", isActive: { $ne: false } });
-      if (activeAdmins <= 1) throw httpError(409, "The last active administrator cannot be removed or deactivated");
-    }
+    const nextActive = body.isActive ?? current.isActive !== false;
+    await ensureAdminCanLoseAccess(current, nextRole, nextActive, req.user);
 
     const set = { updatedAt: new Date() };
+    const unset = {};
+    for (const field of ["firstName", "lastName", "emailAddress", "phoneNumber"]) {
+      if (body[field] !== undefined) set[field] = body[field];
+    }
+    if (body.dateOfBirth !== undefined) set.dateOfBirth = parseDateOfBirth(body.dateOfBirth);
+    if (body.gender !== undefined) {
+      if (body.gender) set.gender = body.gender;
+      else unset.gender = "";
+    }
+    if (body.address !== undefined) {
+      if (body.address) set.address = body.address;
+      else unset.address = "";
+    }
+    if (body.password !== undefined) set.passwordHash = await bcrypt.hash(body.password, 12);
     if (body.role) set.role = body.role;
     if (body.isActive !== undefined) set.isActive = body.isActive;
+    if (body.password !== undefined || body.isActive === false) {
+      for (const field of [
+        "passwordResetRequestStatus",
+        "passwordResetRequestedAt",
+        "passwordResetTempHash",
+        "passwordResetExpiresAt",
+      ]) unset[field] = "";
+    }
     if (nextRole === "staff" && (body.staffRole || current.staffRole)) {
       set.staffRole = body.staffRole ?? current.staffRole;
     }
     const update = { $set: set };
-    if (nextRole !== "staff") update.$unset = { staffRole: "" };
-    const updated = await users().findOneAndUpdate(
-      { _id: userId },
-      update,
-      { returnDocument: "after", projection: { passwordHash: 0 } },
-    );
-    res.json({ user: updated });
+    if (nextRole !== "staff") unset.staffRole = "";
+    if (Object.keys(unset).length) update.$unset = unset;
+    try {
+      const updated = await users().findOneAndUpdate(
+        { _id: userId },
+        update,
+        { returnDocument: "after", projection: { passwordHash: 0 } },
+      );
+      if (!updated) throw httpError(404, "User not found");
+      res.json({ user: publicUser(updated) });
+    } catch (err) {
+      if (err.code === 11000) throw httpError(409, "An account with that email already exists");
+      throw err;
+    }
   } catch (err) {
     next(err);
   }
 });
 
-// DELETE /admin/users/:id: delete a user and all their appointments.
+// DELETE /admin/users/:id: deactivate sign-in while preserving linked records.
+router.delete("/users/:id", async (req, res, next) => {
+  try {
+    if (!ObjectId.isValid(req.params.id)) throw httpError(404, "User not found");
+    const userId = new ObjectId(req.params.id);
+    const current = await users().findOne({ _id: userId });
+    if (!current) throw httpError(404, "User not found");
+    if (current.isActive !== false) {
+      await ensureAdminCanLoseAccess(current, current.role, false, req.user);
+    }
+    const updated = await users().findOneAndUpdate(
+      { _id: userId },
+      {
+        $set: { isActive: false, updatedAt: new Date() },
+        $unset: {
+          passwordResetRequestStatus: "",
+          passwordResetRequestedAt: "",
+          passwordResetTempHash: "",
+          passwordResetExpiresAt: "",
+        },
+      },
+      { returnDocument: "after", projection: { passwordHash: 0 } },
+    );
+    if (!updated) throw httpError(404, "User not found");
+    res.json({ user: publicUser(updated) });
+  } catch (err) {
+    next(err);
+  }
+});
+
 router.patch("/appointments/:id/schedule", async (req, res, next) => {
   try {
     if (!ObjectId.isValid(req.params.id)) throw httpError(404, "Appointment not found");
@@ -187,7 +488,14 @@ router.patch("/appointments/:id/schedule", async (req, res, next) => {
       result = await appointments().updateOne(
         { _id: appointmentId, status: activeStatuses, date: current.date, time: current.time },
         {
-          $set: { staffId, date: body.date, time: body.time, status: "pending", updatedAt: now },
+          $set: {
+            staffId,
+            date: body.date,
+            time: body.time,
+            status: "pending",
+            updatedAt: now,
+            statusUpdatedAt: now,
+          },
           $unset: { reminderSentAt: "" },
           $push: {
             history: { date: current.date, time: current.time, changedBy: req.user._id, changedAt: now },

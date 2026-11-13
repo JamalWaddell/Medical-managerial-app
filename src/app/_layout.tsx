@@ -2,6 +2,7 @@ import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import { useColorScheme } from 'react-native';
 
 import { AuthProvider, useAuth } from '@/context/auth';
+import { PendingPractitionerScreen } from '@/components/pending-practitioner';
 
 /* *******************************************
             Root Layout for the App
@@ -14,6 +15,7 @@ function RootStack() {
   const { user, loading } = useAuth();
   // Wait for the saved session check before choosing the route group.
   if (loading) return null;
+  if (user?.role === 'pending_practitioner') return <PendingPractitionerScreen />;
 
   // Keep signed-out and signed-in screens in separate route groups.
   return (

@@ -23,6 +23,7 @@ type PatientVisit = {
     Medical Records Screen/Patient Records
    ********************************************** */
 
+// Lets patients and staff view, create, and update medical records.
 export default function MedicalRecordsScreen() {
   // Read the optional appointment ID used when creating a record after completion.
   const { appointmentId } = useLocalSearchParams<{ appointmentId?: string }>();
@@ -108,6 +109,7 @@ export default function MedicalRecordsScreen() {
 
     let active = true;
 
+    // Loads the selected appointment and its existing medical records.
     async function loadAppointment() {
       try {
         const { appointment: recordAppointment } = await api.appointment(requestedAppointmentId);
@@ -159,6 +161,7 @@ export default function MedicalRecordsScreen() {
     }
   }
 
+  // Adds a validated medication to the new record form.
   function addMedication() {
     const medication = medicationDraft.trim();
     if (!medication) {
@@ -199,6 +202,7 @@ export default function MedicalRecordsScreen() {
     }
   }
 
+  // Loads an existing medical record into the edit fields.
   function startEditingRecord(record: MedicalRecord) {
     const recordId = record.id ?? record._id;
     if (!recordId) return;
@@ -210,6 +214,7 @@ export default function MedicalRecordsScreen() {
     setError(null);
   }
 
+  // Validates and saves the edited medical record.
   async function saveEditedRecord(record: MedicalRecord) {
     const recordId = record.id ?? record._id;
     if (!recordId) return;

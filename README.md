@@ -82,16 +82,17 @@ Keep both the API server and Expo terminals running while testing.
 
 ## 5. Create test accounts
 
-Create a patient account through the app's sign-up screen. Sign-up creates patient accounts.
+Choose Patient or Practitioner on the sign-up screen. Patient accounts are automatically included in this single-clinic app. Practitioner accounts remain restricted until an administrator reviews and approves the application; patient and clinic data is not available while approval is pending.
 
-To test staff features, first create an account, then in a server terminal set that account's role. For example:
+Run the database setup command after updating the app so MongoDB accepts practitioner applications:
 
+Run:- npm run db:setup
 
-Run:- npm run set-role -- clinician@example.com staff doctor
-Run:- npm run set-role -- someone@example.com admin (NOT TESTED)
-Run:- npm run set-role -- dr.smith@example.com patient (Patient IS ALREADY DEFAULT, DONT NEED UNLESS YOU WANT TO CHANGE A USER BACK TO A PATIENT)
+The administrator can review applications from the Home screen and manage patient, staff, and administrator accounts from the Users tab. Account roles control access to clinic features; deleting an account disables sign-in while retaining linked appointments, prescriptions, payments, and medical records. A user can request a password reset from the login screen; administrators see requests in the Users tab, generate an 8-character temporary password, and share it directly with the user. Temporary passwords expire after one hour and can be used once to set a new password. After updating the server, run `npm run db:setup` from the `server` directory to apply the reset-request schema and index. To create the initial administrator account, use the existing role setup command from a server terminal:
 
-For a nurse account, replace `doctor` with `nurse`. Sign out and sign back in after changing an account's role.
+Run:- npm run set-role -- admin@example.com admin
+
+For testing role changes with the setup command, sign out and sign back in after changing an account's role. Clinix currently represents one clinic; patient signup assumes that single-clinic deployment and does not create a multi-clinic membership.
 
 ## Development Folder overview (Backend and Frontend) (Important)
 

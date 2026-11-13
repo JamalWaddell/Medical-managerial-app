@@ -1,3 +1,7 @@
+/* *******************************************
+                 Medicine Picker
+   ******************************************* */
+
 import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 

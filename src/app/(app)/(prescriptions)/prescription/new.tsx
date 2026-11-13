@@ -2,7 +2,7 @@ import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
-import { MedicinePicker } from '@/components/medicine-picker';
+import { MedicinePicker } from '@/components/medication/medicine-picker';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Button } from '@/components/ui/button';
@@ -25,6 +25,7 @@ import { formatLongDate, formatMoney, notify } from '@/lib/format';
 
 type DraftItem = { input: PrescriptionItemInput; medicine: Medicine };
 
+// Lets medical staff create a prescription for a selected patient.
 export default function NewPrescriptionScreen() {
   const router = useRouter();
   // Only staff can write prescriptions.

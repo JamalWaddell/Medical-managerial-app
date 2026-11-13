@@ -2,7 +2,7 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import { PrescriptionCard } from '@/components/prescription-card';
+import { PrescriptionCard } from '@/components/prescriptions/prescription-card';
 import { ThemedText } from '@/components/themed-text';
 import { Button } from '@/components/ui/button';
 import { Chip } from '@/components/ui/chip';
@@ -73,13 +73,19 @@ export default function PrescriptionsScreen() {
       <View style={styles.actions}>
         {isStaff ? <Button label="New prescription" onPress={() => router.push('/prescription/new')} /> : null}
         {isPatient ? <Button label="Request a refill" onPress={() => router.push('/prescriptionRefill')} /> : null}
+        {isPatient ? <Button label="Request additional medication" onPress={() => router.push('/medicationRequest')} /> : null}
         <Button
           label={waitingRefills ? `Refill requests (${waitingRefills} waiting)` : 'Refill requests'}
           variant="secondary"
           onPress={() => router.push('/prescriptionRequests')}
         />
+        {user.role !== 'patient' ? (
+          <Button label="Medication requests" variant="secondary" onPress={() => router.push('/medicationRequests')} />
+        ) : (
+          <Button label="My medication requests" variant="secondary" onPress={() => router.push('/medicationRequests')} />
+        )}
         <Button
-          label={user.role === 'admin' ? 'Medicine inventory' : 'Medicine catalogue'}
+          label={user.role === 'patient' ? 'Medicine catalogue' : 'Medicine inventory'}
           variant="secondary"
           onPress={() => router.push('/medicines')}
         />

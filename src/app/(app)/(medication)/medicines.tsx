@@ -14,7 +14,7 @@ import { api, errorMessage, type Medicine } from '@/lib/api';
 import { formatMoney, notify } from '@/lib/format';
 
 /* **********************************************************
-    Medicine Catalogue (everyone) and Inventory (administrators)
+    Medicine Catalogue (everyone) and Inventory (medical staff)
    ********************************************************** */
 
 const LOW_STOCK = 10;
@@ -31,15 +31,17 @@ function Field({ label, value }: { label: string; value: string }) {
   );
 }
 
-export default function MedicinesScreen() {
-  // Administrators can edit price and stock; everyone else can read.
+// Shows the medicine catalogue and role-specific stock management controls.
+export default function MedicinesScreen({ tabs = false }: { tabs?: boolean }) {
+  // Medical staff can edit stock; administrators can also edit prices.
   const { user } = useAuth();
   const isAdmin = user?.role === 'admin';
+  const canManageStock = isAdmin || user?.role === 'staff';
   const [medicines, setMedicines] = useState<Medicine[] | null>(null);
   const [search, setSearch] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
-  // Only one medicine is expanded at a time; its price and stock are editable for administrators.
+  // Only one medicine is expanded at a time so its editable fields stay focused.
   const [openId, setOpenId] = useState<string | null>(null);
   const [price, setPrice] = useState('');
   const [stock, setStock] = useState('');
@@ -57,6 +59,7 @@ export default function MedicinesScreen() {
     }
   }, []);
 
+  // Reloads medicines whenever this screen regains focus.
   useFocusEffect(
     useCallback(() => {
       load();
@@ -82,11 +85,11 @@ export default function MedicinesScreen() {
     setStock(String(m.quantityInStock));
   }
 
-  // Validate and save a medicine's price and stock.
+  // Validate and save a medicine's stock, plus its price for administrators.
   async function save(m: Medicine) {
-    const newPrice = Number(price);
     const newStock = Number(stock);
-    if (!price.trim() || !Number.isFinite(newPrice) || newPrice < 0) {
+    const newPrice = Number(price);
+    if (isAdmin && (!price.trim() || !Number.isFinite(newPrice) || newPrice < 0)) {
       notify('Check the price', 'Enter a price of 0 or more.');
       return;
     }
@@ -96,7 +99,10 @@ export default function MedicinesScreen() {
     }
     setSaving(true);
     try {
-      const { medicine } = await api.updateMedicine(m.id, { price: Math.round(newPrice * 100) / 100, quantityInStock: newStock });
+      const { medicine } = await api.updateMedicine(m.id, {
+        quantityInStock: newStock,
+        ...(isAdmin ? { price: Math.round(newPrice * 100) / 100 } : {}),
+      });
       setMedicines((current) => current?.map((item) => (item.id === medicine.id ? medicine : item)) ?? null);
       notify('Saved', `${medicine.medicineName} was updated.`);
     } catch (err) {
@@ -108,12 +114,13 @@ export default function MedicinesScreen() {
 
   return (
     <Screen
+      tabs={tabs}
       refreshing={refreshing}
       onRefresh={() => {
         setRefreshing(true);
         load();
       }}>
-      <ThemedText type="subtitle">{isAdmin ? 'Medicine inventory' : 'Medicines'}</ThemedText>
+      <ThemedText type="subtitle">{canManageStock ? 'Medicine inventory' : 'Medicines'}</ThemedText>
       <TextField label="Search" value={search} onChangeText={setSearch} placeholder="Name or type" autoCapitalize="none" />
 
       {error ? (
@@ -150,7 +157,7 @@ export default function MedicinesScreen() {
                 </View>
                 {m.quantityInStock <= 0 ? (
                   <PillBadge label="Out of stock" tone="danger" />
-                ) : isAdmin ? (
+                ) : canManageStock ? (
                   <PillBadge label={`${m.quantityInStock} in stock`} tone={m.quantityInStock <= LOW_STOCK ? 'warning' : 'success'} />
                 ) : (
                   <PillBadge label="In stock" tone="success" />
@@ -162,9 +169,9 @@ export default function MedicinesScreen() {
                   <Field label="About" value={m.medicineDescription} />
                   <Field label="Standard dosage" value={m.standardDosage} />
                   <Field label="Possible side effects" value={m.sideEffects} />
-                  {isAdmin ? (
+                  {canManageStock ? (
                     <>
-                      <TextField label="Price" value={price} onChangeText={setPrice} keyboardType="decimal-pad" />
+                      {isAdmin ? <TextField label="Price" value={price} onChangeText={setPrice} keyboardType="decimal-pad" /> : null}
                       <TextField label="Quantity in stock" value={stock} onChangeText={setStock} keyboardType="number-pad" />
                       <Button label="Save changes" loading={saving} onPress={() => save(m)} />
                     </>
