@@ -7,29 +7,49 @@ import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
 
 type ScreenProps = {
   children: ReactNode;
-  /** Leave room for the tab bar and the status bar (screens without a navigation header). */
+  footer?: ReactNode;
+  /** Reserve bottom-tab space. The authenticated app shell provides the top safe area. */
   tabs?: boolean;
+  /** Fill the available height and center the screen content. */
+  centered?: boolean;
   refreshing?: boolean;
   onRefresh?: () => void;
 };
 
 /** Scrolling, keyboard-aware, width-limited page container. */
-export function Screen({ children, tabs, refreshing, onRefresh }: ScreenProps) {
+export function Screen({ children, footer, tabs, centered, refreshing, onRefresh }: ScreenProps) {
   const insets = useSafeAreaInsets();
 
   return (
     <ThemedView style={styles.fill}>
       <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView
+          style={styles.scroll}
           keyboardShouldPersistTaps="handled"
           refreshControl={onRefresh ? <RefreshControl refreshing={!!refreshing} onRefresh={onRefresh} /> : undefined}
           contentContainerStyle={[
             styles.content,
-            { paddingTop: tabs ? insets.top + (Platform.OS === 'web' ? Spacing.six + Spacing.three : Spacing.three) : Spacing.three },
-            { paddingBottom: (tabs ? BottomTabInset : 0) + insets.bottom + Spacing.four },
+            centered && styles.centeredContent,
+            { paddingTop: centered ? insets.top + Spacing.three : Spacing.three },
+            {
+              paddingBottom: footer
+                ? Spacing.three
+                : centered
+                  ? insets.bottom + Spacing.three
+                  : (tabs ? BottomTabInset : 0) + insets.bottom + Spacing.four,
+            },
           ]}>
-          <View style={styles.inner}>{children}</View>
+          <View style={[styles.inner, centered && styles.centeredInner]}>{children}</View>
         </ScrollView>
+        {footer ? (
+          <View
+            style={[
+              styles.footer,
+              { paddingBottom: tabs ? 0 : insets.bottom },
+            ]}>
+            <View style={styles.footerInner}>{footer}</View>
+          </View>
+        ) : null}
       </KeyboardAvoidingView>
     </ThemedView>
   );
@@ -37,6 +57,11 @@ export function Screen({ children, tabs, refreshing, onRefresh }: ScreenProps) {
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
+  scroll: { flex: 1 },
   content: { alignItems: 'center', paddingHorizontal: Spacing.three },
+  centeredContent: { flexGrow: 1, justifyContent: 'center' },
   inner: { width: '100%', maxWidth: MaxContentWidth, gap: Spacing.three },
+  centeredInner: { flexGrow: 1, justifyContent: 'center', alignItems: 'center' },
+  footer: { alignItems: 'center', paddingHorizontal: Spacing.three, paddingTop: Spacing.one },
+  footerInner: { width: '100%', maxWidth: MaxContentWidth },
 });

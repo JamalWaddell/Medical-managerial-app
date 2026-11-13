@@ -5,20 +5,20 @@
 ## Requirements
 
 1. Node.js and npm
-2. A MongoDB database (local or hosted) and its connection URI (UNTIL WE MAKE A SHARE DATABASE)
-3. For mobile testing: Expo Go on a phone, with the phone and development computer on the same Wi-Fi
-4. VS Code (BEST CHOICE)
+2. A MongoDB database (local or hosted) and its connection URI (ONLY WHEN SETTING UP PERSONAL DATABASE)
+3. For mobile testing: Expo Go on a ios or android device, with the phone and development computer on the same Wi-Fi
+4. IDE: VS Code (BEST CHOICE)
 
 ## 1. Install the app dependencies
 
-Open Terminal in 'Clinix' project folder:
+Open Terminal in 'Medical-managerial-app' project folder:
 
 Run:-   npm install
 
 
 ## 2. Install and configure the server
 
-Open a second terminal in the `Clinix\server` folder and install its dependencies:
+Open a second terminal in the `Medical-managerial-app\server` folder and install its dependencies:
 
 
 Run:-  npm install
@@ -43,9 +43,18 @@ Do not commit 'server\.env' or share its secrets.
 
 This uses the connection settings in `server\.env`.
 
+Still in the `Medical-managerial-app\server` terminal, create the database collections and add the starting medicines:
+
+
+Run:- npm run db:setup
+Run:- npm run db:seed
+
+
+`db:seed` adds the clinic's 10 starting medicines (Paracetamol, Amoxicillin, Insulin, Ibuprofen, Jamieson C, Panadol, Histatussin, Amlodipine, Cetirizine, Lorazepam). It is safe to run again: medicines that already exist are left untouched. The prices and stock levels it sets are PLACEHOLDERS, so an administrator should set the real ones from the Medicine inventory screen. Run `npm run db:setup` again after pulling updates so new validators and indexes are applied.
+
 ## 3. Start the API server
 
-In the same `Clinix\server` terminal:
+In the same `Medical-managerial-app\server` terminal:
 
 
 Run:-   npm run dev
@@ -55,7 +64,7 @@ Leave this terminal running. The API listens on port `4000` by default.
 
 ## 4. Start the Expo app
 
-Open a third terminal in the `Clinix` project folder:
+Open a third terminal in the `Medical-managerial-app` project folder:
 
 
 Run:- npx expo start
@@ -73,16 +82,17 @@ Keep both the API server and Expo terminals running while testing.
 
 ## 5. Create test accounts
 
-Create a patient account through the app's sign-up screen. Sign-up creates patient accounts.
+Choose Patient or Practitioner on the sign-up screen. Patient accounts are automatically included in this single-clinic app. Practitioner accounts remain restricted until an administrator reviews and approves the application; patient and clinic data is not available while approval is pending.
 
-To test staff features, first create an account, then in a server terminal set that account's role. For example:
+Run the database setup command after updating the app so MongoDB accepts practitioner applications:
 
+Run:- npm run db:setup
 
-Run:- npm run set-role -- clinician@example.com staff doctor
-Run:- npm run set-role -- someone@example.com admin (NOT TESTED)
-Run:- npm run set-role -- dr.smith@example.com patient (Patient IS ALREADY DEFAULT, DONT NEED UNLESS YOU WANT TO CHANGE A USER BACK TO A PATIENT)
+The administrator can review applications from the Home screen and manage patient, staff, and administrator accounts from the Users tab. Account roles control access to clinic features; deleting an account disables sign-in while retaining linked appointments, prescriptions, payments, and medical records. A user can request a password reset from the login screen; administrators see requests in the Users tab, generate an 8-character temporary password, and share it directly with the user. Temporary passwords expire after one hour and can be used once to set a new password. After updating the server, run `npm run db:setup` from the `server` directory to apply the reset-request schema and index. To create the initial administrator account, use the existing role setup command from a server terminal:
 
-For a nurse account, replace `doctor` with `nurse`. Sign out and sign back in after changing an account's role.
+Run:- npm run set-role -- admin@example.com admin
+
+For testing role changes with the setup command, sign out and sign back in after changing an account's role. Clinix currently represents one clinic; patient signup assumes that single-clinic deployment and does not create a multi-clinic membership.
 
 ## Development Folder overview (Backend and Frontend) (Important)
 

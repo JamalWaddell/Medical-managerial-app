@@ -18,10 +18,48 @@ router.use(requireAuth);
 const recordSchema = z.object({
   patientId: z.string().refine(ObjectId.isValid, "Choose a valid patient"),
   appointmentId: z.string().refine(ObjectId.isValid, "Choose a valid appointment"),
-  symptoms: z.string().trim().min(1, "Symptoms are required"),
-  notes: z.string().trim(),
-  treatment: z.string().trim().min(1, "Treatment is required"),
+  symptoms: z.string().trim().min(1, "Symptoms are required").max(3000),
+  notes: z.string().trim().max(5000),
+  treatment: z.string().trim().min(1, "Treatment is required").max(3000),
+  medications: z.array(z.string().trim().min(1).max(120)).max(20).optional().default([]),
 });
+
+const recordDetailsPipeline = (filter) => [
+  { $match: filter },
+  { $sort: { dateRecorded: -1 } },
+  { $lookup: { from: "users", localField: "patientId", foreignField: "_id", as: "patient" } },
+  { $lookup: { from: "users", localField: "staffId", foreignField: "_id", as: "staff" } },
+  { $lookup: { from: "appointments", localField: "appointmentId", foreignField: "_id", as: "appointment" } },
+  { $unwind: "$patient" },
+  { $unwind: "$staff" },
+  { $unwind: { path: "$appointment", preserveNullAndEmptyArrays: true } },
+  {
+    $project: {
+      _id: 0,
+      id: { $toString: "$_id" },
+      patientId: { $toString: "$patientId" },
+      staffId: { $toString: "$staffId" },
+      appointmentId: { $toString: "$appointmentId" },
+      symptoms: 1,
+      notes: 1,
+      treatment: 1,
+      medications: 1,
+      dateRecorded: 1,
+      updatedAt: 1,
+      patient: {
+        firstName: "$patient.firstName",
+        lastName: "$patient.lastName",
+        dateOfBirth: { $dateToString: { format: "%Y-%m-%d", date: "$patient.dateOfBirth" } },
+        gender: "$patient.gender",
+        phoneNumber: "$patient.phoneNumber",
+        emailAddress: "$patient.emailAddress",
+        address: "$patient.address",
+      },
+      staff: { firstName: "$staff.firstName", lastName: "$staff.lastName", staffRole: "$staff.staffRole" },
+      appointment: { date: "$appointment.date", time: "$appointment.time", reason: "$appointment.reason" },
+    },
+  },
+];
 
 // Function to determine if a user can view a medical record.
 function canView(record, user) {
@@ -51,29 +89,7 @@ router.get("/", async (req, res, next) => {
       if (!ObjectId.isValid(req.query.patientId)) throw httpError(400, "Invalid patient ID");
       filter.patientId = new ObjectId(req.query.patientId);
     }
-    const records = await medicalRecords().aggregate([
-      { $match: filter },
-      { $sort: { dateRecorded: -1 } },
-      { $lookup: { from: "users", localField: "patientId", foreignField: "_id", as: "patient" } },
-      { $lookup: { from: "users", localField: "staffId", foreignField: "_id", as: "staff" } },
-      { $unwind: "$patient" },
-      { $unwind: "$staff" },
-      {
-        $project: {
-          _id: 0,
-          id: { $toString: "$_id" },
-          patientId: { $toString: "$patientId" },
-          staffId: { $toString: "$staffId" },
-          appointmentId: { $toString: "$appointmentId" },
-          symptoms: 1,
-          notes: 1,
-          treatment: 1,
-          dateRecorded: 1,
-          patient: { firstName: "$patient.firstName", lastName: "$patient.lastName" },
-          staff: { firstName: "$staff.firstName", lastName: "$staff.lastName", staffRole: "$staff.staffRole" },
-        },
-      },
-    ]).toArray();
+    const records = await medicalRecords().aggregate(recordDetailsPipeline(filter)).toArray();
     res.json({ medicalRecords: records });
   } catch (err) {
     next(err);
@@ -84,6 +100,9 @@ router.get("/", async (req, res, next) => {
 router.post("/", requireRole("staff"), async (req, res, next) => {
   try {
     const body = recordSchema.parse(req.body);
+    if (body.medications.length && req.user.staffRole !== "doctor") {
+      throw httpError(403, "Only a doctor can add medication notes to a medical record");
+    }
     const patientId = new ObjectId(body.patientId);
     const appointmentId = new ObjectId(body.appointmentId);
     const patient = await users().findOne({ _id: patientId, role: "patient" });
@@ -108,6 +127,7 @@ router.post("/", requireRole("staff"), async (req, res, next) => {
       notes: body.notes,
       dateRecorded: now,
       treatment: body.treatment,
+      medications: body.medications,
       createdAt: now,
       updatedAt: now,
     };
@@ -123,7 +143,11 @@ router.get("/:id", async (req, res, next) => {
   try {
     const record = await loadRecord(req.params.id);
     if (!canView(record, req.user)) throw httpError(404, "Medical record not found");
-    res.json({ medicalRecord: record });
+    const [medicalRecord] = await medicalRecords()
+      .aggregate(recordDetailsPipeline({ _id: record._id }))
+      .toArray();
+    if (!medicalRecord) throw httpError(404, "Medical record not found");
+    res.json({ medicalRecord });
   } catch (err) {
     next(err);
   }
@@ -133,10 +157,14 @@ router.get("/:id", async (req, res, next) => {
 router.patch("/:id", requireRole("staff", "admin"), async (req, res, next) => {
   try {
     const body = z.object({
-      symptoms: z.string().trim().optional(),
-      notes: z.string().trim().optional(),
-      treatment: z.string().trim().optional(),
+      symptoms: z.string().trim().min(1).max(3000).optional(),
+      notes: z.string().trim().max(5000).optional(),
+      treatment: z.string().trim().min(1).max(3000).optional(),
+      medications: z.array(z.string().trim().min(1).max(120)).max(20).optional(),
     }).refine((value) => Object.keys(value).length > 0, "Provide at least one field to update").parse(req.body);
+    if (body.medications && req.user.staffRole !== "doctor") {
+      throw httpError(403, "Only a doctor can update medication notes on a medical record");
+    }
     const record = await loadRecord(req.params.id);
     if (req.user.role !== "admin" && !record.staffId.equals(req.user._id)) {
       throw httpError(403, "Only the staff member who created this record can update it");

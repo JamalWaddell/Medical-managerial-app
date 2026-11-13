@@ -29,6 +29,13 @@ export async function requireAuth(req, _res, next) {
 
     const user = await users().findOne({ _id: new ObjectId(payload.sub) });
     if (!user || user.isActive === false) throw httpError(401, "Account not available");
+    const authPath = req.originalUrl.split("?")[0].replace(/\/+$/, "");
+    if (
+      user.role === "pending_practitioner" &&
+      authPath !== "/api/auth/me"
+    ) {
+      throw httpError(403, "Your practitioner application is awaiting administrator approval");
+    }
     req.user = user;
     next();
   } catch (err) {
@@ -58,6 +65,11 @@ export const publicUser = (u) => ({
   emailAddress: u.emailAddress,
   phoneNumber: u.phoneNumber,
   dateOfBirth: u.dateOfBirth.toISOString().slice(0, 10),
+  gender: u.gender,
+  address: u.address,
   role: u.role,
   staffRole: u.staffRole,
+  requestedStaffRole: u.requestedStaffRole,
+  applicationStatus: u.applicationStatus,
+  isActive: u.isActive !== false,
 });

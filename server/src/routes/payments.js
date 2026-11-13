@@ -3,6 +3,7 @@ import { ObjectId } from "mongodb";
 import { z } from "zod";
 import { payments, prescriptions } from "../db.js";
 import { requireAuth, requireRole } from "../middleware.js";
+import { prescriptionTotal } from "../prescription-helpers.js";
 import { httpError } from "../slots.js";
 
 /* ********************************************************
@@ -58,12 +59,12 @@ router.get("/", async (req, res, next) => {
   }
 });
 
-// POST /payments: create a new payment for a prescription. Only patients can create payments.
+// POST /payments: create a payment for an approved prescription. Only patients can create payments.
+// The amount is always the prescription total calculated on the server, never a value sent by the app.
 router.post("/", requireRole("patient"), async (req, res, next) => {
   try {
     const body = z.object({
       prescriptionId: z.string().refine(ObjectId.isValid, "Choose a valid prescription"),
-      amount: z.number().finite().min(0.01),
       paymentMethod: z.string().trim().min(1).max(50),
     }).parse(req.body);
     const prescription = await prescriptions().findOne({
@@ -72,18 +73,38 @@ router.post("/", requireRole("patient"), async (req, res, next) => {
     });
     if (!prescription) throw httpError(404, "Prescription not found");
     if (prescription.pickupStatus === "cancelled") throw httpError(409, "A cancelled prescription cannot be paid");
+    if (prescription.pickupStatus !== "approved") throw httpError(409, "A prescription can be paid once the clinic has approved it");
+
+    const amount = await prescriptionTotal(prescription._id);
+    if (amount <= 0) throw httpError(409, "There is nothing to pay for this prescription");
+    if (await payments().findOne({ prescriptionId: prescription._id, paymentStatus: "paid" })) {
+      throw httpError(409, "This prescription has already been paid");
+    }
+    // Reuse an unfinished payment instead of stacking up duplicates.
+    const pending = await payments().findOne({ prescriptionId: prescription._id, paymentStatus: "pending" });
+    if (pending) {
+      await payments().updateOne({ _id: pending._id }, { $set: { amount, paymentMethod: body.paymentMethod, updatedAt: new Date() } });
+      return res.json({ payment: { ...pending, amount, paymentMethod: body.paymentMethod, id: pending._id.toString() } });
+    }
 
     const now = new Date();
     const payment = {
       prescriptionId: prescription._id,
-      amount: Math.round(body.amount * 100) / 100,
+      amount,
       paymentDate: now,
       paymentStatus: "pending",
       paymentMethod: body.paymentMethod,
       createdAt: now,
       updatedAt: now,
     };
-    const { insertedId } = await payments().insertOne(payment);
+    let insertedId;
+    try {
+      ({ insertedId } = await payments().insertOne(payment));
+    } catch (err) {
+      // The unique index allows only one open or paid payment per prescription.
+      if (err.code === 11000) throw httpError(409, "A payment for this prescription is already in progress");
+      throw err;
+    }
     res.status(201).json({ payment: { ...payment, id: insertedId.toString() } });
   } catch (err) {
     next(err);

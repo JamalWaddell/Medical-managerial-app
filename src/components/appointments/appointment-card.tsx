@@ -1,3 +1,7 @@
+/* *******************************************
+             Appointment Card Component
+   ******************************************* */
+
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
@@ -17,6 +21,7 @@ type Props = {
   approving?: boolean;
 };
 
+// Renders appointment details and an optional staff approval action.
 export function AppointmentCard({ appointment: a, viewerRole, onPress, onApprove, approving }: Props) {
   const who =
     viewerRole === 'patient'

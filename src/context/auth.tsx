@@ -10,6 +10,7 @@ type AuthContextValue = {
   loading: boolean;
   signIn: (emailAddress: string, password: string) => Promise<void>;
   signUp: (input: SignUpInput) => Promise<void>;
+  refreshUser: () => Promise<User>;
   signOut: () => Promise<void>;
 };
 
@@ -23,6 +24,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setAuthToken(null);
     setUser(null);
     await clearToken();
+  }, []);
+
+  const refreshUser = useCallback(async () => {
+    const { user: currentUser } = await api.me();
+    setUser(currentUser);
+    return currentUser;
   }, []);
 
   // Restore a saved session on launch.
@@ -48,10 +55,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!signedIn) return;
     const sub = AppState.addEventListener('change', (state) => {
-      if (state === 'active') api.me().then((res) => setUser(res.user)).catch(() => {});
+      if (state === 'active') refreshUser().catch(() => {});
     });
     return () => sub.remove();
-  }, [signedIn]);
+  }, [signedIn, refreshUser]);
 
   const startSession = useCallback(async (token: string, nextUser: User) => {
     setAuthToken(token);
@@ -71,9 +78,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         const { token, user: u } = await api.signUp(input);
         await startSession(token, u);
       },
+      refreshUser,
       signOut,
     }),
-    [user, loading, signOut, startSession],
+    [user, loading, refreshUser, signOut, startSession],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

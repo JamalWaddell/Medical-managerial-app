@@ -19,11 +19,19 @@ const usersValidator = {
       lastName: { bsonType: "string", minLength: 1 },
       emailAddress: { bsonType: "string", pattern: "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$" },
       phoneNumber: { bsonType: "string" },
+      gender: { bsonType: "string", maxLength: 80 },
+      address: { bsonType: "string", maxLength: 300 },
       passwordHash: { bsonType: "string" },
       dateOfBirth: { bsonType: "date" },
-      role: { enum: ["patient", "staff", "admin"] },
+      role: { enum: ["patient", "staff", "admin", "pending_practitioner"] },
       staffRole: { enum: ["doctor", "nurse"] },
+      requestedStaffRole: { enum: ["doctor", "nurse"] },
+      applicationStatus: { enum: ["pending", "approved", "denied"] },
       isActive: { bsonType: "bool" },
+      passwordResetRequestStatus: { enum: ["requested", "issued"] },
+      passwordResetRequestedAt: { bsonType: "date" },
+      passwordResetTempHash: { bsonType: "string" },
+      passwordResetExpiresAt: { bsonType: "date" },
       createdAt: { bsonType: "date" },
       updatedAt: { bsonType: "date" },
     },
@@ -46,6 +54,7 @@ const appointmentsValidator = {
       cancelledBy: { bsonType: "objectId" },
       cancelReason: { bsonType: "string" },
       reminderSentAt: { bsonType: "date" },
+      chatClosedBy: { bsonType: "array", items: { bsonType: "objectId" } },
       history: {
         bsonType: "array",
         items: {
@@ -58,6 +67,7 @@ const appointmentsValidator = {
           },
         },
       },
+      statusUpdatedAt: { bsonType: "date" },
       createdAt: { bsonType: "date" },
       updatedAt: { bsonType: "date" },
     },
@@ -76,6 +86,8 @@ const medicalRecordsValidator = {
       notes: { bsonType: "string" },
       dateRecorded: { bsonType: "date" },
       treatment: { bsonType: "string" },
+      appointmentId: { bsonType: "objectId" },
+      medications: { bsonType: "array", items: { bsonType: "string", minLength: 1 } },
       createdAt: { bsonType: "date" },
       updatedAt: { bsonType: "date" },
     },
@@ -92,6 +104,7 @@ const prescriptionsValidator = {
       staffId: { bsonType: "objectId" },
       prescriptionDate: { bsonType: "date" },
       pickupStatus: { enum: ["pending", "approved", "picked_up", "cancelled"] },
+      refillOf: { bsonType: "objectId" },
       createdAt: { bsonType: "date" },
       updatedAt: { bsonType: "date" },
     },
@@ -108,6 +121,7 @@ const prescriptionDetailsValidator = {
       medicineId: { bsonType: "objectId" },
       dosage: { bsonType: "string", minLength: 1 },
       details: { bsonType: "string" },
+      quantity: { bsonType: ["int", "long"], minimum: 1 },
       createdAt: { bsonType: "date" },
       updatedAt: { bsonType: "date" },
     },
@@ -126,6 +140,27 @@ const medicinesValidator = {
       medicineDescription: { bsonType: "string" },
       quantityInStock: { bsonType: ["int", "long"], minimum: 0 },
       sideEffects: { bsonType: "string" },
+      standardDosage: { bsonType: "string" },
+      createdAt: { bsonType: "date" },
+      updatedAt: { bsonType: "date" },
+    },
+  },
+};
+
+// Refill Requests Collection Validator
+const refillRequestsValidator = {
+  $jsonSchema: {
+    bsonType: "object",
+    required: ["prescriptionId", "patientId", "staffId", "status", "note", "createdAt"],
+    properties: {
+      prescriptionId: { bsonType: "objectId" },
+      patientId: { bsonType: "objectId" },
+      staffId: { bsonType: "objectId" },
+      status: { enum: ["pending", "approved", "denied", "cancelled"] },
+      note: { bsonType: "string" },
+      responseNote: { bsonType: "string" },
+      newPrescriptionId: { bsonType: "objectId" },
+      resolvedAt: { bsonType: "date" },
       createdAt: { bsonType: "date" },
       updatedAt: { bsonType: "date" },
     },
@@ -140,6 +175,7 @@ const messagesValidator = {
     properties: {
       patientId: { bsonType: "objectId" },
       staffId: { bsonType: "objectId" },
+      appointmentId: { bsonType: "objectId" },
       senderId: { bsonType: "objectId" },
       messageContent: { bsonType: "string", minLength: 1 },
       sentDateTime: { bsonType: "date" },
@@ -186,6 +222,7 @@ try {
   await ensureCollection(db, "users", usersValidator);
   await db.collection("users").createIndex({ emailAddress: 1 }, { unique: true });
   await db.collection("users").createIndex({ role: 1 });
+  await db.collection("users").createIndex({ passwordResetRequestStatus: 1, passwordResetRequestedAt: 1 });
 
   await ensureCollection(db, "appointments", appointmentsValidator);
   const appts = db.collection("appointments");
@@ -196,11 +233,12 @@ try {
   await appts.createIndex({ status: 1, date: 1 });
 
   const collections = [
-    ["medicalRecords", medicalRecordsValidator, [{ patientId: 1, dateRecorded: -1 }, { staffId: 1, dateRecorded: -1 }]],
+    ["medicalRecords", medicalRecordsValidator, [{ patientId: 1, dateRecorded: -1 }, { staffId: 1, dateRecorded: -1 }, { appointmentId: 1 }]],
     ["prescriptions", prescriptionsValidator, [{ patientId: 1, prescriptionDate: -1 }, { staffId: 1, prescriptionDate: -1 }]],
     ["prescriptionDetails", prescriptionDetailsValidator, [{ prescriptionId: 1, medicineId: 1 }]],
     ["medicines", medicinesValidator, [{ medicineName: 1 }]],
-    ["messages", messagesValidator, [{ patientId: 1, staffId: 1, sentDateTime: 1 }]],
+    ["refillRequests", refillRequestsValidator, [{ patientId: 1, createdAt: -1 }, { staffId: 1, status: 1, createdAt: -1 }]],
+    ["messages", messagesValidator, [{ patientId: 1, staffId: 1, sentDateTime: 1 }, { appointmentId: 1, sentDateTime: 1 }]],
     ["payments", paymentsValidator, [{ prescriptionId: 1, paymentDate: -1 }]],
   ];
 
@@ -209,6 +247,17 @@ try {
     for (const index of indexes) await db.collection(name).createIndex(index);
   }
 
+  // One open refill request per prescription, and one open or paid payment per prescription.
+  await db.collection("refillRequests").createIndex({ prescriptionId: 1 }, {
+    name: "refill_pending_unique",
+    unique: true,
+    partialFilterExpression: { status: "pending" },
+  });
+  await db.collection("payments").createIndex({ prescriptionId: 1 }, {
+    name: "payment_active_unique",
+    unique: true,
+    partialFilterExpression: { paymentStatus: { $in: ["pending", "paid"] } },
+  });
   console.log("indexes ready. collections:",
     (await db.listCollections().toArray()).map((c) => c.name).join(", "));
 } finally {

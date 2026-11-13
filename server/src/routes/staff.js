@@ -1,12 +1,12 @@
+/* *******************************************
+       Staff Directory and Availability Routes
+   ******************************************* */
+
 import { Router } from "express";
 import { ObjectId } from "mongodb";
 import { appointments, users } from "../db.js";
 import { requireAuth } from "../middleware.js";
 import { daySlots, httpError, isPast, isValidDate } from "../slots.js";
-
-/* *******************************************
-     Returns staff members + availablity solts     
-   ******************************************* */
 
 const router = Router();
 router.use(requireAuth);

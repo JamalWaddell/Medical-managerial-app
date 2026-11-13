@@ -2,7 +2,7 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import { AppointmentCard } from '@/components/appointment-card';
+import { AppointmentCard } from '@/components/appointments/appointment-card';
 import { ThemedText } from '@/components/themed-text';
 import { Button } from '@/components/ui/button';
 import { Chip } from '@/components/ui/chip';
@@ -132,6 +132,7 @@ export default function AppointmentsScreen() {
         </View>
       ) : null}
 
+{/*Shows error message*/}
       {error ? (
         <View style={styles.gap}>
           <ThemedText themeColor="danger">{error}</ThemedText>

@@ -35,6 +35,7 @@ function toDto(a) {
     date: a.date,
     time: a.time,
     status: a.status,
+    statusUpdatedAt: a.statusUpdatedAt ?? a.updatedAt ?? a.createdAt,
     reason: a.reason,
     reminderSentAt: a.reminderSentAt ?? null,
     cancelReason: a.cancelReason ?? null,
@@ -46,6 +47,8 @@ function toDto(a) {
       phoneNumber: a.patient.phoneNumber,
       emailAddress: a.patient.emailAddress,
       dateOfBirth: a.patient.dateOfBirth,
+      gender: a.patient.gender,
+      address: a.patient.address,
     },
     staff: {
       id: a.staff._id.toString(),
@@ -145,6 +148,7 @@ router.post("/", requireRole("patient"), async (req, res, next) => {
       history: [],
       createdAt: now,
       updatedAt: now,
+      statusUpdatedAt: now,
     };
     try {
       await appointments().insertOne(doc);
@@ -191,6 +195,7 @@ router.post("/:id/reschedule", requireRole("patient", "staff"), async (req, res,
             // A patient's change needs the clinic to confirm it again; staff changes keep their status.
             status: req.user.role === "patient" ? "pending" : current.status,
             updatedAt: now,
+            statusUpdatedAt: now,
           },
           $unset: { reminderSentAt: "" },
           $push: {
@@ -216,7 +221,8 @@ router.post("/:id/cancel", requireRole("patient", "staff"), async (req, res, nex
     const { reason } = z.object({ reason: z.string().trim().min(3, "Please provide a cancellation reason").max(300) }).parse(req.body ?? {});
     const current = await loadAccessible(req);
 
-    const set = { status: "cancelled", cancelledBy: req.user._id, updatedAt: new Date() };
+    const now = new Date();
+    const set = { status: "cancelled", cancelledBy: req.user._id, updatedAt: now, statusUpdatedAt: now };
     set.cancelReason = reason;
 
     const result = await appointments().updateOne({ _id: current._id, status: { $in: ACTIVE } }, { $set: set });
@@ -232,9 +238,10 @@ router.post("/:id/cancel", requireRole("patient", "staff"), async (req, res, nex
 router.post("/:id/approve", requireRole("staff"), async (req, res, next) => {
   try {
     const current = await loadAccessible(req);
+    const now = new Date();
     const result = await appointments().updateOne(
       { _id: current._id, status: "pending" },
-      { $set: { status: "approved", updatedAt: new Date() } },
+      { $set: { status: "approved", updatedAt: now, statusUpdatedAt: now } },
     );
     if (result.matchedCount === 0) throw httpError(409, `Only pending appointments can be approved (this one is ${current.status})`);
     await respondWith(res, current._id);
@@ -267,9 +274,10 @@ router.post("/:id/status", requireRole("staff"), async (req, res, next) => {
   try {
     const { status } = z.object({ status: z.enum(["completed", "no_show"]) }).parse(req.body);
     const current = await loadAccessible(req);
+    const now = new Date();
     const result = await appointments().updateOne(
       { _id: current._id, status: "approved" },
-      { $set: { status, updatedAt: new Date() } },
+      { $set: { status, updatedAt: now, statusUpdatedAt: now } },
     );
     if (result.matchedCount === 0) throw httpError(409, "Only approved appointments can be marked completed or no-show");
     await respondWith(res, current._id);

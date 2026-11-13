@@ -5,16 +5,16 @@ import { ThemedText } from '@/components/themed-text';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 
-type TextFieldProps = TextInputProps & { label: string; hint?: string };
+type TextFieldProps = TextInputProps & { label: string; hint?: string; labelHidden?: boolean };
 
-export function TextField({ label, hint, style, multiline, secureTextEntry, ...rest }: TextFieldProps) {
+export function TextField({ label, hint, labelHidden = false, style, multiline, secureTextEntry, ...rest }: TextFieldProps) {
   const theme = useTheme();
   // Password fields get a Show/Hide toggle.
   const [revealed, setRevealed] = useState(false);
 
   return (
     <View style={styles.wrapper}>
-      <ThemedText type="smallBold">{label}</ThemedText>
+      {!labelHidden ? <ThemedText type="smallBold">{label}</ThemedText> : null}
       <View>
         <TextInput
           accessibilityLabel={label}

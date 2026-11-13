@@ -1,7 +1,8 @@
 import Constants from 'expo-constants';
 import { Platform } from 'react-native';
 
-export type Role = 'patient' | 'staff' | 'admin';
+export type Role = 'patient' | 'staff' | 'admin' | 'pending_practitioner';
+export type ManagedRole = Exclude<Role, 'pending_practitioner'>;
 export type StaffRole = 'doctor' | 'nurse';
 export type AppointmentStatus = 'pending' | 'approved' | 'cancelled' | 'completed' | 'no_show';
 
@@ -12,8 +13,43 @@ export type User = {
   emailAddress: string;
   phoneNumber: string;
   dateOfBirth: string;
+  gender?: string;
+  address?: string;
   role: Role;
   staffRole?: StaffRole;
+  requestedStaffRole?: StaffRole;
+  applicationStatus?: 'pending' | 'approved' | 'denied';
+};
+
+export type PractitionerApplication = User & { createdAt: string };
+
+export type ManagedUser = User & { isActive: boolean };
+export type PasswordResetRequest = {
+  userId: string;
+  firstName: string;
+  lastName: string;
+  emailAddress: string;
+  status: 'requested' | 'issued';
+  requestedAt: string;
+  expiresAt: string | null;
+};
+
+export type CreateUserInput = {
+  firstName: string;
+  lastName: string;
+  emailAddress: string;
+  phoneNumber: string;
+  dateOfBirth: string;
+  gender?: string;
+  address: string;
+  password: string;
+  role: ManagedRole;
+  staffRole?: StaffRole;
+};
+
+export type UpdateUserInput = Partial<Omit<CreateUserInput, 'password'>> & {
+  password?: string;
+  isActive?: boolean;
 };
 
 export type StaffMember = {
@@ -28,6 +64,7 @@ export type Appointment = {
   date: string; // YYYY-MM-DD
   time: string; // HH:mm
   status: AppointmentStatus;
+  statusUpdatedAt: string;
   reason: string;
   reminderSentAt: string | null;
   cancelReason: string | null;
@@ -38,8 +75,34 @@ export type Appointment = {
     phoneNumber: string;
     emailAddress: string;
     dateOfBirth: string;
+    gender?: string;
+    address: string;
   };
   staff: { id: string; firstName: string; lastName: string; staffRole: StaffRole };
+};
+
+export type ChatConversation = {
+  appointmentId: string;
+  date: string;
+  time: string;
+  status: 'approved' | 'completed';
+  reason: string;
+  closed: boolean;
+  canClose: boolean;
+  patient: { id: string; firstName: string; lastName: string; phoneNumber: string };
+  staff: { id: string; firstName: string; lastName: string; staffRole: StaffRole; phoneNumber: string };
+  lastMessage: string | null;
+};
+
+export type ChatMessage = {
+  id: string;
+  appointmentId: string | null;
+  patientId: string;
+  staffId: string;
+  senderId: string;
+  messageContent: string;
+  sentDateTime: string;
+  messageStatus: string;
 };
 
 export type MedicalRecord = {
@@ -51,9 +114,115 @@ export type MedicalRecord = {
   symptoms: string;
   notes: string;
   treatment: string;
+  medications?: string[];
   dateRecorded: string;
-  patient?: { firstName: string; lastName: string };
+  updatedAt?: string;
+  appointment?: { date: string; time: string; reason: string };
+  patient?: {
+    firstName: string;
+    lastName: string;
+    dateOfBirth?: string;
+    gender?: string;
+    phoneNumber?: string;
+    emailAddress?: string;
+    address?: string;
+  };
   staff?: { firstName: string; lastName: string; staffRole?: StaffRole };
+};
+
+export type PickupStatus = 'pending' | 'approved' | 'picked_up' | 'cancelled';
+export type PaymentStatus = 'pending' | 'paid' | 'failed' | 'refunded';
+export type RefillStatus = 'pending' | 'approved' | 'denied' | 'cancelled';
+export type MedicationRequestStatus = 'pending' | 'approved' | 'denied';
+
+export type Medicine = {
+  id: string;
+  medicineName: string;
+  medicineType: string;
+  price: number;
+  medicineDescription: string;
+  quantityInStock: number;
+  sideEffects: string;
+  standardDosage: string;
+};
+
+export type PrescriptionItem = {
+  id: string;
+  medicineId: string;
+  medicine: Medicine | null;
+  dosage: string;
+  details: string;
+  quantity: number;
+};
+
+export type PrescriptionPayment = {
+  id: string;
+  amount: number;
+  paymentStatus: PaymentStatus;
+  paymentMethod: string;
+  paymentDate: string;
+};
+
+export type Prescription = {
+  id: string;
+  patientId: string;
+  staffId: string;
+  patient: { id: string; firstName: string; lastName: string; dateOfBirth: string | null } | null;
+  staff: { id: string; firstName: string; lastName: string; staffRole?: StaffRole } | null;
+  prescriptionDate: string;
+  updatedAt: string;
+  pickupStatus: PickupStatus;
+  refillOf: string | null;
+  details: PrescriptionItem[];
+  total: number;
+  payment: PrescriptionPayment | null;
+};
+
+export type PrescriptionItemInput = {
+  medicineId: string;
+  dosage: string;
+  details: string;
+  quantity: number;
+};
+
+export type PatientSummary = { id: string; firstName: string; lastName: string; dateOfBirth: string };
+
+export type RefillRequest = {
+  id: string;
+  prescriptionId: string;
+  patientId: string;
+  staffId: string;
+  status: RefillStatus;
+  note: string;
+  responseNote: string;
+  newPrescriptionId: string | null;
+  createdAt: string;
+  resolvedAt: string | null;
+  prescription: Prescription | null;
+};
+
+export type MedicationRequest = {
+  id: string;
+  patientId: string;
+  patient: { id: string; firstName: string; lastName: string } | null;
+  medicineId: string;
+  medicine: Medicine | null;
+  quantity: number;
+  note: string;
+  status: MedicationRequestStatus;
+  resolvedAt: string | null;
+  responseNote: string;
+  prescriptionId: string | null;
+  createdAt: string;
+};
+
+export type Receipt = {
+  paymentId: string;
+  prescriptionId: string;
+  amount: number;
+  paymentDate: string;
+  paymentStatus: PaymentStatus;
+  paymentMethod: string;
 };
 
 export type SignUpInput = {
@@ -62,7 +231,11 @@ export type SignUpInput = {
   emailAddress: string;
   phoneNumber: string;
   password: string;
+  accountType?: 'patient' | 'practitioner';
+  staffRole?: StaffRole;
   dateOfBirth: string;
+  gender?: string;
+  address?: string;
 };
 
 /**
@@ -83,9 +256,12 @@ const REQUEST_TIMEOUT_MS = 10_000;
 let authToken: string | null = null;
 let onUnauthorized: (() => void) | null = null;
 
+// The request helper attaches this token to each API call when one is available.
 export const setAuthToken = (token: string | null) => {
   authToken = token;
 };
+
+// Lets the app clear an expired session when an authenticated request returns 401.
 export const setUnauthorizedHandler = (handler: (() => void) | null) => {
   onUnauthorized = handler;
 };
@@ -93,12 +269,14 @@ export const setUnauthorizedHandler = (handler: (() => void) | null) => {
 export class ApiError extends Error {
   constructor(
     message: string,
+    // Uses 0 when a network or timeout error prevented an HTTP response.
     public status: number,
   ) {
     super(message);
   }
 }
 
+// Shared transport for API calls: adds auth, enforces a timeout, and normalizes errors.
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
   // Without a timeout, an unreachable server leaves the UI spinning forever.
   const controller = new AbortController();
@@ -138,19 +316,38 @@ type AuthResponse = { token: string; user: User };
 type AppointmentResponse = { appointment: Appointment };
 
 export const api = {
+  // Authentication
   login: (emailAddress: string, password: string) =>
     request<AuthResponse>('POST', '/auth/login', { emailAddress, password }),
+  requestPasswordReset: (emailAddress: string) =>
+    request<{ message: string }>('POST', '/auth/password-reset-requests', { emailAddress }),
+  resetPassword: (input: {
+    emailAddress: string;
+    temporaryPassword: string;
+    newPassword: string;
+    confirmPassword: string;
+  }) => request<{ message: string }>('POST', '/auth/password-reset', input),
   signUp: (input: SignUpInput) => request<AuthResponse>('POST', '/auth/signup', input),
   me: () => request<{ user: User }>('GET', '/auth/me'),
 
+  // Staff and appointment scheduling
   staff: () => request<{ staff: StaffMember[] }>('GET', '/staff'),
+  // Exclude the current appointment when checking slots during rescheduling.
   availability: (staffId: string, date: string, ignoreAppointmentId?: string) =>
     request<{ date: string; slots: string[] }>(
       'GET',
       `/staff/${staffId}/availability?date=${date}${ignoreAppointmentId ? `&ignore=${ignoreAppointmentId}` : ''}`,
     ),
 
+  // Appointments and messaging
   appointments: () => request<{ appointments: Appointment[] }>('GET', '/appointments'),
+  chatConversations: () => request<{ conversations: ChatConversation[] }>('GET', '/messages/conversations'),
+  chatMessages: (appointmentId: string) =>
+    request<{ messages: ChatMessage[] }>('GET', `/messages?appointmentId=${encodeURIComponent(appointmentId)}`),
+  sendChatMessage: (appointmentId: string, messageContent: string) =>
+    request<{ message: ChatMessage }>('POST', '/messages', { appointmentId, messageContent }),
+  closeChat: (appointmentId: string) =>
+    request<{ closed: boolean }>('POST', `/messages/conversations/${encodeURIComponent(appointmentId)}/close`, {}),
   appointment: (id: string) => request<AppointmentResponse>('GET', `/appointments/${id}`),
   book: (input: { staffId: string; date: string; time: string; reason: string }) =>
     request<AppointmentResponse>('POST', '/appointments', input),
@@ -162,6 +359,7 @@ export const api = {
   remind: (id: string) => request<AppointmentResponse>('POST', `/appointments/${id}/remind`, {}),
   setStatus: (id: string, status: 'completed' | 'no_show') =>
     request<AppointmentResponse>('POST', `/appointments/${id}/status`, { status }),
+  // Medical records
   medicalRecords: (patientId?: string) =>
     request<{ medicalRecords: MedicalRecord[] }>(
       'GET',
@@ -173,7 +371,84 @@ export const api = {
     symptoms: string;
     notes: string;
     treatment: string;
+    medications?: string[];
   }) => request<{ medicalRecord: MedicalRecord }>('POST', '/medical-records', input),
+  medicalRecord: (id: string) =>
+    request<{ medicalRecord: MedicalRecord }>('GET', `/medical-records/${encodeURIComponent(id)}`),
+  // The server updates updatedAt when a record is successfully changed.
+  updateMedicalRecord: (
+    id: string,
+    input: { symptoms: string; notes: string; treatment: string; medications?: string[] },
+  ) => request<{ medicalRecord: MedicalRecord }>('PATCH', `/medical-records/${encodeURIComponent(id)}`, input),
+
+  medicines: () => request<{ medicines: Medicine[] }>('GET', '/medicines'),
+  updateMedicine: (id: string, input: { price?: number; quantityInStock?: number }) =>
+    request<{ medicine: Medicine }>('PATCH', `/medicines/${id}`, input),
+
+  patients: (search?: string) =>
+    request<{ patients: PatientSummary[] }>('GET', `/patients${search ? `?q=${encodeURIComponent(search)}` : ''}`),
+
+  prescriptions: (patientId?: string) =>
+    request<{ prescriptions: Prescription[] }>(
+      'GET',
+      `/prescriptions${patientId ? `?patientId=${encodeURIComponent(patientId)}` : ''}`,
+    ),
+  prescription: (id: string) => request<{ prescription: Prescription }>('GET', `/prescriptions/${id}`),
+  createPrescription: (input: { patientId: string; details: PrescriptionItemInput[] }) =>
+    request<{ prescription: Prescription }>('POST', '/prescriptions', input),
+  addPrescriptionItem: (id: string, item: PrescriptionItemInput) =>
+    request<{ prescriptionDetail: PrescriptionItem }>('POST', `/prescriptions/${id}/details`, item),
+  updatePrescriptionItem: (id: string, detailId: string, input: { quantity: number }) =>
+    request<{ prescriptionDetail: PrescriptionItem }>('PATCH', `/prescriptions/${id}/details/${detailId}`, input),
+  removePrescriptionItem: (id: string, detailId: string) =>
+    request<null>('DELETE', `/prescriptions/${id}/details/${detailId}`),
+  setPickupStatus: (id: string, pickupStatus: 'approved' | 'picked_up' | 'cancelled') =>
+    request<{ prescription: Prescription }>('PATCH', `/prescriptions/${id}/pickup-status`, { pickupStatus }),
+
+  createPayment: (prescriptionId: string, paymentMethod: string) =>
+    request<{ payment: { id: string; amount: number } }>('POST', '/payments', { prescriptionId, paymentMethod }),
+  processPayment: (paymentId: string) => request<unknown>('POST', `/payments/${paymentId}/process`, {}),
+  receipt: (paymentId: string) => request<{ receipt: Receipt }>('GET', `/payments/${paymentId}/receipt`),
+
+  refillRequests: () => request<{ refillRequests: RefillRequest[] }>('GET', '/refill-requests'),
+  requestRefill: (prescriptionId: string, note: string) =>
+    request<{ refillRequest: RefillRequest }>('POST', '/refill-requests', { prescriptionId, note }),
+  resolveRefill: (id: string, status: 'approved' | 'denied' | 'cancelled', responseNote = '') =>
+    request<{ refillRequest: RefillRequest }>('PATCH', `/refill-requests/${id}`, { status, responseNote }),
+
+  medicationRequests: () =>
+    request<{ medicationRequests: MedicationRequest[] }>('GET', '/medication-requests'),
+  requestMedication: (input: { medicineId: string; quantity: number; note: string }) =>
+    request<{ medicationRequest: MedicationRequest }>('POST', '/medication-requests', input),
+  resolveMedicationRequest: (id: string, status: 'approved' | 'denied', responseNote = '') =>
+    request<{ medicationRequest: MedicationRequest }>('PATCH', `/medication-requests/${id}`, { status, responseNote }),
+
+  practitionerApplications: () =>
+    request<{ applications: PractitionerApplication[] }>('GET', '/admin/practitioner-applications'),
+  reviewPractitionerApplication: (id: string, decision: 'approved' | 'denied') =>
+    request<{ user: User }>('PATCH', `/admin/practitioner-applications/${id}`, { decision }),
+  passwordResetRequests: () =>
+    request<{ requests: PasswordResetRequest[] }>('GET', '/admin/password-reset-requests'),
+  closePasswordResetRequest: (userId: string, requestedAt: string) =>
+    request<{ closed: boolean }>(
+      'POST',
+      `/admin/password-reset-requests/${encodeURIComponent(userId)}/close`,
+      { requestedAt },
+    ),
+  generateTemporaryPassword: (userId: string) =>
+    request<{ temporaryPassword: string; expiresAt: string }>(
+      'POST',
+      `/admin/password-reset-requests/${encodeURIComponent(userId)}/generate`,
+      {},
+    ),
+  users: () => request<{ users: ManagedUser[] }>('GET', '/admin/users'),
+  createUser: (input: CreateUserInput) =>
+    request<{ user: ManagedUser }>('POST', '/admin/users', input),
+  updateUser: (id: string, input: UpdateUserInput) =>
+    request<{ user: ManagedUser }>('PATCH', `/admin/users/${encodeURIComponent(id)}`, input),
+  // Deletion deactivates login access and retains linked clinical and payment records.
+  deleteUser: (id: string) =>
+    request<{ user: ManagedUser }>('DELETE', `/admin/users/${encodeURIComponent(id)}`),
 };
 
 export const errorMessage = (err: unknown) => (err instanceof Error ? err.message : 'Something went wrong');
