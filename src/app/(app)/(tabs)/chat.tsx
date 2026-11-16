@@ -13,6 +13,11 @@ import { useTheme } from '@/hooks/use-theme';
 import { api, errorMessage, type ChatConversation, type DirectChat } from '@/lib/api';
 import { formatDate, formatTime, personName, staffTitle } from '@/lib/format';
 
+
+/* *******************************************
+             Messages Screen Tab
+   ******************************************* */
+
 export default function ChatScreen() {
   const { appointmentId } = useLocalSearchParams<{ appointmentId?: string }>();
   const router = useRouter();

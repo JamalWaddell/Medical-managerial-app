@@ -2,7 +2,7 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import { PrescriptionCard } from '@/components/prescription-card';
+import { PrescriptionCard } from '@/components/prescriptions/prescription-card';
 import { ThemedText } from '@/components/themed-text';
 import { Button } from '@/components/ui/button';
 import { Chip } from '@/components/ui/chip';
@@ -23,7 +23,6 @@ export default function PrescriptionsScreen() {
   // Store the prescriptions this account can see, plus how many refill requests are waiting.
   const [prescriptions, setPrescriptions] = useState<Prescription[] | null>(null);
   const [waitingRefills, setWaitingRefills] = useState(0);
-  const [waitingMedications, setWaitingMedications] = useState(0);
   const [filter, setFilter] = useState<'active' | 'history'>('active');
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
@@ -32,14 +31,9 @@ export default function PrescriptionsScreen() {
   const load = useCallback(async () => {
     try {
       setError(null);
-      const [list, refills, medications] = await Promise.all([
-        api.prescriptions(),
-        api.refillRequests(),
-        api.medicationRequests(),
-      ]);
+      const [list, refills] = await Promise.all([api.prescriptions(), api.refillRequests()]);
       setPrescriptions(list.prescriptions);
       setWaitingRefills(refills.refillRequests.filter((r) => r.status === 'pending').length);
-      setWaitingMedications(medications.medicationRequests.filter((r) => r.status === 'pending').length);
     } catch (err) {
       setError(errorMessage(err));
     } finally {
@@ -79,16 +73,17 @@ export default function PrescriptionsScreen() {
       <View style={styles.actions}>
         {isStaff ? <Button label="New prescription" onPress={() => router.push('/prescription/new')} /> : null}
         {isPatient ? <Button label="Request a refill" onPress={() => router.push('/prescriptionRefill')} /> : null}
+        {isPatient ? <Button label="Request additional medication" onPress={() => router.push('/medicationRequest')} /> : null}
         <Button
           label={waitingRefills ? `Refill requests (${waitingRefills} waiting)` : 'Refill requests'}
           variant="secondary"
           onPress={() => router.push('/prescriptionRequests')}
         />
-        <Button
-          label={waitingMedications ? `Medication requests (${waitingMedications} waiting)` : 'Medication requests'}
-          variant="secondary"
-          onPress={() => router.push('/medicationRequests')}
-        />
+        {user.role !== 'patient' ? (
+          <Button label="Medication requests" variant="secondary" onPress={() => router.push('/medicationRequests')} />
+        ) : (
+          <Button label="My medication requests" variant="secondary" onPress={() => router.push('/medicationRequests')} />
+        )}
         <Button
           label={user.role === 'patient' ? 'Medicine catalogue' : 'Medicine inventory'}
           variant="secondary"

@@ -10,12 +10,12 @@ import { Screen } from '@/components/ui/screen';
 import { TextField } from '@/components/ui/text-field';
 import { Spacing } from '@/constants/theme';
 import { useAuth } from '@/context/auth';
-import { api, errorMessage, type MedicationRequest } from '@/lib/api';
+import { api, errorMessage, type RefillRequest } from '@/lib/api';
 import { confirm, notify, personName } from '@/lib/format';
 
-/* *******************************************************
-    Medication Requests (outside of a prescription) Screen
-   ******************************************************* */
+/* *******************************************
+        Refill Requests Screen
+   ******************************************* */
 
 // Display one labeled detail.
 function Field({ label, value }: { label: string; value: string }) {
@@ -29,11 +29,12 @@ function Field({ label, value }: { label: string; value: string }) {
   );
 }
 
-export default function MedicationRequestsScreen() {
+// Displays refill requests and role-specific review actions.
+export default function PrescriptionRequestsScreen() {
   const router = useRouter();
   // Patients see their own requests; staff and administrators review them.
   const { user } = useAuth();
-  const [requests, setRequests] = useState<MedicationRequest[] | null>(null);
+  const [requests, setRequests] = useState<RefillRequest[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   // Track which request action is running, and which request is being denied with a note.
@@ -45,7 +46,7 @@ export default function MedicationRequestsScreen() {
   const load = useCallback(async () => {
     try {
       setError(null);
-      setRequests((await api.medicationRequests()).medicationRequests);
+      setRequests((await api.refillRequests()).refillRequests);
     } catch (err) {
       setError(errorMessage(err));
     } finally {
@@ -64,23 +65,23 @@ export default function MedicationRequestsScreen() {
   const isPatient = user.role === 'patient';
 
   // Update one request in the list after an action.
-  function replace(updated: MedicationRequest) {
+  function replace(updated: RefillRequest) {
     setRequests((current) => current?.map((r) => (r.id === updated.id ? updated : r)) ?? null);
   }
 
   // Approve, deny or cancel a request.
-  async function resolve(request: MedicationRequest, status: 'approved' | 'denied' | 'cancelled', responseNote = '') {
-    if (status === 'cancelled' && !(await confirm('Cancel request?', 'The clinic will no longer see this request.', 'Cancel request'))) {
+  async function resolve(request: RefillRequest, status: 'approved' | 'denied' | 'cancelled', responseNote = '') {
+    if (status === 'cancelled' && !(await confirm('Cancel refill request?', 'The clinic will no longer see this request.', 'Cancel request'))) {
       return;
     }
     setBusy(`${request.id}-${status}`);
     try {
-      const { medicationRequest } = await api.resolveMedicationRequest(request.id, status, responseNote);
-      replace(medicationRequest);
+      const { refillRequest } = await api.resolveRefill(request.id, status, responseNote);
+      replace(refillRequest);
       setDenyingId(null);
       setDenyNote('');
       if (status === 'approved') {
-        notify('Request approved', 'A new prescription was created. Review and approve it so the patient can pay and pick it up.');
+        notify('Refill approved', 'A new prescription was created. Review and approve it so the patient can pay and pick it up.');
       }
     } catch (err) {
       notify("That didn't work", errorMessage(err));
@@ -90,8 +91,9 @@ export default function MedicationRequestsScreen() {
     }
   }
 
-  // Render one request with the actions that fit the signed-in role.
-  function renderRequest(request: MedicationRequest) {
+  // Render one refill request with the actions that fit the signed-in role.
+  function renderRequest(request: RefillRequest) {
+    const p = request.prescription;
     const waiting = request.status === 'pending';
     return (
       <ThemedView key={request.id} type="backgroundElement" style={styles.card}>
@@ -99,11 +101,15 @@ export default function MedicationRequestsScreen() {
           <ThemedText type="smallBold">{new Date(request.createdAt).toLocaleDateString()}</ThemedText>
           <RefillBadge status={request.status} />
         </View>
-        {!isPatient ? <Field label="Patient" value={personName(request.patient)} /> : null}
-        <Field label="Medication" value={`${request.medicine?.medicineName ?? 'Unknown'} × ${request.quantity}`} />
-        {!isPatient && request.medicine ? (
-          <Field label="In stock" value={String(request.medicine.quantityInStock)} />
-        ) : null}
+        {isPatient ? (
+          <Field label="Prescribed by" value={personName(p?.staff)} />
+        ) : (
+          <Field label="Patient" value={personName(p?.patient)} />
+        )}
+        <Field
+          label="Medicines"
+          value={p?.details.map((item) => `${item.medicine?.medicineName ?? 'Unknown'} × ${item.quantity}`).join(', ') || 'None'}
+        />
         {request.note ? <Field label={isPatient ? 'Your note' : 'Patient note'} value={request.note} /> : null}
         {request.responseNote ? <Field label="Clinic response" value={request.responseNote} /> : null}
 
@@ -129,7 +135,7 @@ export default function MedicationRequestsScreen() {
           ) : (
             <>
               <Button
-                label="Approve request"
+                label="Approve refill"
                 loading={busy === `${request.id}-approved`}
                 onPress={() => resolve(request, 'approved')}
               />
@@ -175,15 +181,8 @@ export default function MedicationRequestsScreen() {
         setRefreshing(true);
         load();
       }}>
-      <ThemedText type="subtitle">Medication requests</ThemedText>
-      {isPatient ? (
-        <>
-          <ThemedText themeColor="textSecondary">
-            Need a medicine that is not on one of your prescriptions? Open it in the catalogue and choose Request this medication.
-          </ThemedText>
-          <Button label="Browse medicines" onPress={() => router.push('/medicines')} />
-        </>
-      ) : null}
+      <ThemedText type="subtitle">Refill requests</ThemedText>
+      {isPatient ? <Button label="Request a refill" onPress={() => router.push('/prescriptionRefill')} /> : null}
 
       {error ? (
         <View style={styles.message}>
@@ -196,9 +195,9 @@ export default function MedicationRequestsScreen() {
         </View>
       ) : requests.length === 0 ? (
         <View style={styles.message}>
-          <ThemedText type="smallBold">No medication requests</ThemedText>
+          <ThemedText type="smallBold">No refill requests</ThemedText>
           <ThemedText themeColor="textSecondary" style={styles.centered}>
-            {isPatient ? 'Requests you send to your clinic will appear here.' : 'Patient medication requests will appear here.'}
+            {isPatient ? 'Requests you send to your clinic will appear here.' : 'Patient refill requests will appear here.'}
           </ThemedText>
         </View>
       ) : (
@@ -221,7 +220,7 @@ export default function MedicationRequestsScreen() {
   );
 }
 
-// Keep the medication request layout styles together.
+// Keep the refill request layout styles together.
 const styles = StyleSheet.create({
   card: { padding: Spacing.three, borderRadius: Spacing.three, gap: Spacing.three },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: Spacing.two },

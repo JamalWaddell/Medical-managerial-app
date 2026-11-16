@@ -1,3 +1,7 @@
+/* *******************************************
+             Prescription Management Routes
+   ******************************************* */
+
 import { Router } from "express";
 import { ObjectId } from "mongodb";
 import { z } from "zod";
@@ -17,14 +21,10 @@ import {
 } from "../prescription-helpers.js";
 import { httpError } from "../slots.js";
 
-/* **********************************************************
-    Prescription and details routes for patients and staff
-   ********************************************************** */
-
 const router = Router();
 
 // All routes in this file require the user to be authenticated.
-router.use(requireAuth);
+router.use(requireAuth, requireRole("patient", "staff"));
 
 const STATUSES = ["pending", "approved", "picked_up", "cancelled"];
 
@@ -167,7 +167,7 @@ router.get("/:id/details", async (req, res, next) => {
   }
 });
 
-// POST /prescriptions/:id/details: add a new detail (medicine, dosage and quantity) to a specific prescription. Only the prescribing staff member or an administrator can add details.
+// Adds a medicine detail to a pending prescription; only its prescriber or an administrator can edit it.
 router.post("/:id/details", requireRole("staff", "admin"), async (req, res, next) => {
   try {
     const body = itemSchema.parse(req.body);
@@ -207,7 +207,7 @@ router.post("/:id/details", requireRole("staff", "admin"), async (req, res, next
   }
 });
 
-// PATCH /prescriptions/:id/details/:detailId: update a specific detail of a prescription. Only the prescribing staff member or an administrator can update details.
+// Updates a prescription detail; only its prescriber or an administrator can edit it.
 router.patch("/:id/details/:detailId", requireRole("staff", "admin"), async (req, res, next) => {
   try {
     const body = z.object({
@@ -218,6 +218,18 @@ router.patch("/:id/details/:detailId", requireRole("staff", "admin"), async (req
     const prescription = await loadPrescription(req.params.id, req.user);
     assertCanManage(prescription, req.user, "edit this prescription");
     assertPending(prescription);
+    if (body.quantity !== undefined) {
+      const current = await prescriptionDetails().findOne({
+        _id: parseDetailId(req.params.detailId),
+        prescriptionId: prescription._id,
+      });
+      if (!current) throw httpError(404, "Prescription detail not found");
+      const medicine = await medicines().findOne({ _id: current.medicineId });
+      if (!medicine) throw httpError(404, "Medicine not found");
+      if (body.quantity > medicine.quantityInStock) {
+        throw httpError(409, `${medicine.medicineName} does not have enough stock (${medicine.quantityInStock} left)`);
+      }
+    }
     const detail = await prescriptionDetails().findOneAndUpdate(
       { _id: parseDetailId(req.params.detailId), prescriptionId: prescription._id },
       { $set: { ...body, updatedAt: new Date() } },
@@ -240,7 +252,7 @@ router.patch("/:id/details/:detailId", requireRole("staff", "admin"), async (req
   }
 });
 
-// DELETE /prescriptions/:id/details/:detailId: delete a specific detail from a prescription. Only the prescribing staff member or an administrator can delete details.
+// Removes a prescription detail; only its prescriber or an administrator can edit it.
 router.delete("/:id/details/:detailId", requireRole("staff", "admin"), async (req, res, next) => {
   try {
     const prescription = await loadPrescription(req.params.id, req.user);

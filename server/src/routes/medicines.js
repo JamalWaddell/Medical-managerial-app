@@ -1,14 +1,14 @@
+/* *******************************************
+       Medicine Catalogue and Inventory Routes
+   ******************************************* */
+
 import { Router } from "express";
 import { ObjectId } from "mongodb";
 import { z } from "zod";
 import { medicines, prescriptionDetails } from "../db.js";
-import { requireAuth, requireRole } from "../middleware.js";
+import { requireAuth } from "../middleware.js";
 import { shapeMedicine } from "../prescription-helpers.js";
 import { httpError } from "../slots.js";
-
-/* ***********************************************
-     Medicine catalogue and inventory routes (staff adjust stock, administrators manage everything)
-   *********************************************** */
 
 const router = Router();
 
@@ -25,12 +25,13 @@ const medicineSchema = z.object({
   standardDosage: z.string().trim().default(""),
 });
 
+// Allows only staff and administrators to manage medicine inventory.
 function requireInventoryRole(req, res, next) {
-  if (req.user.role === "admin") return next();
-  next(httpError(403, "Only administrators can manage medicine inventory"));
+  if (req.user.role === "admin" || req.user.role === "staff") return next();
+  next(httpError(403, "Only medical staff can manage medicine inventory"));
 }
 
-// Loads a medicine by ID, throwing a 404 error if the ID is invalid or the medicine does not exist.
+// Loads a medicine by ID or throws a not-found error.
 async function loadMedicine(id) {
   if (!ObjectId.isValid(id)) throw httpError(404, "Medicine not found");
   const medicine = await medicines().findOne({ _id: new ObjectId(id) });
@@ -48,6 +49,7 @@ router.get("/", async (_req, res, next) => {
   }
 });
 
+// Reports whether a medicine is currently in stock.
 router.get("/:id/availability", async (req, res, next) => {
   try {
     const medicine = await loadMedicine(req.params.id);
@@ -66,6 +68,7 @@ router.get("/:id", async (req, res, next) => {
   }
 });
 
+// Creates a medicine after validating its catalogue and stock fields.
 router.post("/", requireInventoryRole, async (req, res, next) => {
   try {
     const body = medicineSchema.parse(req.body);
@@ -78,10 +81,14 @@ router.post("/", requireInventoryRole, async (req, res, next) => {
   }
 });
 
+// Updates medicine details while limiting staff to stock changes.
 router.patch("/:id", requireInventoryRole, async (req, res, next) => {
   try {
     if (!ObjectId.isValid(req.params.id)) throw httpError(404, "Medicine not found");
     const body = medicineSchema.partial().refine((value) => Object.keys(value).length > 0, "Provide at least one field to update").parse(req.body);
+    if (req.user.role === "staff" && Object.keys(body).some((field) => field !== "quantityInStock")) {
+      throw httpError(403, "Medical staff can only update medicine stock");
+    }
     const medicine = await medicines().findOneAndUpdate(
       { _id: new ObjectId(req.params.id) },
       { $set: { ...body, updatedAt: new Date() } },
@@ -101,7 +108,7 @@ const stockSchema = z.union([
   z.object({ quantityInStock: z.number().int().nonnegative() }),
 ]);
 
-router.patch("/:id/stock", requireRole("staff", "admin"), async (req, res, next) => {
+router.patch("/:id/stock", requireInventoryRole, async (req, res, next) => {
   try {
     if (!ObjectId.isValid(req.params.id)) throw httpError(404, "Medicine not found");
     const body = stockSchema.parse(req.body);
@@ -136,6 +143,7 @@ router.patch("/:id/stock", requireRole("staff", "admin"), async (req, res, next)
   }
 });
 
+// Deletes a medicine only when no prescription uses it.
 router.delete("/:id", requireInventoryRole, async (req, res, next) => {
   try {
     if (!ObjectId.isValid(req.params.id)) throw httpError(404, "Medicine not found");

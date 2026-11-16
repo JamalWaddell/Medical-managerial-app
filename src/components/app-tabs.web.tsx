@@ -6,41 +6,65 @@ import {
   TabTrigger,
   TabTriggerSlotProps,
 } from 'expo-router/ui';
-import { Pressable, PressableProps, StyleSheet, View } from 'react-native';
+import type { ComponentRef, RefAttributes } from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
 
 import { ThemedText } from './themed-text';
 import { ThemedView } from './themed-view';
 
 import { MaxContentWidth, Spacing } from '@/constants/theme';
+import { useAuth } from '@/context/auth';
 
 /* *******************************************
             Web App Navigation Tabs
    ******************************************* */
 
 export default function AppTabs() {
+  const { user } = useAuth();
+  const isAdmin = user?.role === 'admin';
   // Show the current route content above the custom web tab bar.
   return (
     <Tabs>
       <TabSlot style={{ height: '100%' }} />
 
-      {/* Tabs Holding Pages for Home, Appointments Prescriptions etc.. */}
       <TabList asChild>
         <CustomTabList>
-           <TabTrigger name="index" href="/" asChild>
-            <TabButton>Home</TabButton>
-          </TabTrigger>
-          <TabTrigger name="appointments" href="/appointments" asChild>
-            <TabButton>Appointments</TabButton>
-          </TabTrigger>
-          <TabTrigger name="prescriptions" href="/prescriptions" asChild>
-            <TabButton>Prescriptions</TabButton>
-          </TabTrigger>
-          <TabTrigger name="chat" href="/chat" asChild>
-            <TabButton>Chat</TabButton>
-          </TabTrigger>
-          <TabTrigger name="profile" href="/profile" asChild>
-            <TabButton>Profile</TabButton>
-          </TabTrigger>
+          {isAdmin ? (
+            <>
+              {/* Admin-only tabs */}
+              <TabTrigger name="dashboard" href="/dashboard" asChild>
+                <TabButton>Home</TabButton>
+              </TabTrigger>
+              <TabTrigger name="users" href="/users" asChild>
+                <TabButton>Users</TabButton>
+              </TabTrigger>
+              <TabTrigger name="inventory" href="/inventory" asChild>
+                <TabButton>Inventory</TabButton>
+              </TabTrigger>
+              <TabTrigger name="admin-profile" href="/admin-profile" asChild>
+                <TabButton>Profile</TabButton>
+              </TabTrigger>
+            </>
+          ) : (
+            <>
+              {/* Standard user tabs */}
+              <TabTrigger name="home" href="/home" asChild>
+                <TabButton>Home</TabButton>
+              </TabTrigger>
+              <TabTrigger name="appointments" href="/appointments" asChild>
+                <TabButton>Appointments</TabButton>
+              </TabTrigger>
+              <TabTrigger name="prescriptions" href="/prescriptions" asChild>
+                <TabButton>Prescriptions</TabButton>
+              </TabTrigger>
+              <TabTrigger name="chat" href="/chat" asChild>
+                <TabButton>Chat</TabButton>
+              </TabTrigger>
+              <TabTrigger name="profile" href="/profile" asChild>
+                <TabButton>Profile</TabButton>
+              </TabTrigger>
+            </>
+          )}
         </CustomTabList>
       </TabList>
     </Tabs>
@@ -48,9 +72,12 @@ export default function AppTabs() {
 }
 
 // Render a tab trigger using the web tab styling.
-export function TabButton({ children, isFocused, ...props }: TabTriggerSlotProps) {
+type TabButtonProps = Omit<TabTriggerSlotProps, 'ref'> &
+  RefAttributes<ComponentRef<typeof Pressable>>;
+
+export function TabButton({ children, isFocused, ...props }: TabButtonProps) {
   return (
-    <Pressable {...(props as PressableProps)} style={({ pressed }) => pressed && styles.pressed}>
+    <Pressable {...props} style={({ pressed }) => pressed && styles.pressed}>
       <ThemedView
         type={isFocused ? 'backgroundSelected' : 'backgroundElement'}
         style={styles.tabButtonView}>
@@ -67,10 +94,6 @@ export function CustomTabList(props: TabListProps) {
   return (
     <View {...props} style={styles.tabListContainer}>
       <ThemedView type="backgroundElement" style={styles.innerContainer}>
-        <ThemedText type="smallBold" style={styles.brandText}>
-          Clinix
-        </ThemedText>
-
         {props.children}
       </ThemedView>
     </View>
@@ -99,9 +122,6 @@ const styles = StyleSheet.create({
     gap: Spacing.two,
     width: '100%',
     maxWidth: MaxContentWidth,
-  },
-  brandText: {
-    marginRight: 'auto',
   },
   pressed: {
     opacity: 0.7,

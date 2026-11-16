@@ -2,7 +2,7 @@ import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import { MedicinePicker } from '@/components/medicine-picker';
+import { MedicinePicker } from '@/components/medication/medicine-picker';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Button } from '@/components/ui/button';
@@ -147,6 +147,11 @@ export default function PrescriptionDetailsScreen() {
     await run(`remove-${item.id}`, () => api.removePrescriptionItem(p.id, item.id));
   }
 
+  // Updates the quantity of a medicine on a pending prescription.
+  async function changeItemQuantity(item: PrescriptionItem, quantity: number) {
+    await run(`quantity-${item.id}`, () => api.updatePrescriptionItem(p.id, item.id, { quantity }));
+  }
+
   // Create the payment for the server-calculated total, then process it.
   async function pay() {
     setBusy('pay');
@@ -235,7 +240,30 @@ export default function PrescriptionDetailsScreen() {
                   </ThemedText>
                 ) : null}
               </View>
-              <PillBadge label={`× ${item.quantity}`} tone="primary" />
+              {editable ? (
+                <View style={styles.quantityControls}>
+                  <Button
+                    label="−"
+                    variant="secondary"
+                    accessibilityLabel={`Decrease ${item.medicine?.medicineName ?? 'medicine'} quantity`}
+                    disabled={item.quantity <= 1 || busy === `quantity-${item.id}`}
+                    onPress={() => changeItemQuantity(item, item.quantity - 1)}
+                    style={styles.quantityButton}
+                  />
+                  <PillBadge label={`× ${item.quantity}`} tone="primary" />
+                  <Button
+                    label="+"
+                    variant="secondary"
+                    accessibilityLabel={`Increase ${item.medicine?.medicineName ?? 'medicine'} quantity`}
+                    disabled={item.quantity >= Math.min(99, item.medicine?.quantityInStock ?? item.quantity) || busy === `quantity-${item.id}`}
+                    loading={busy === `quantity-${item.id}`}
+                    onPress={() => changeItemQuantity(item, item.quantity + 1)}
+                    style={styles.quantityButton}
+                  />
+                </View>
+              ) : (
+                <PillBadge label={`× ${item.quantity}`} tone="primary" />
+              )}
             </View>
             <Field label="Dosage" value={item.dosage} />
             {item.details ? <Field label="Instructions" value={item.details} /> : null}
@@ -375,6 +403,8 @@ const styles = StyleSheet.create({
   field: { gap: Spacing.half },
   itemHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: Spacing.two },
   itemTitle: { flexShrink: 1, gap: Spacing.half },
+  quantityControls: { flexDirection: 'row', alignItems: 'center', gap: Spacing.one },
+  quantityButton: { minWidth: 48, minHeight: 40, paddingHorizontal: Spacing.two },
   totalRow: { flexDirection: 'row', justifyContent: 'space-between' },
   methods: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
   receipt: { gap: Spacing.two },

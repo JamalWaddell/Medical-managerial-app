@@ -14,7 +14,7 @@ import { api, errorMessage, type Medicine } from '@/lib/api';
 import { formatMoney, notify } from '@/lib/format';
 
 /* **********************************************************
-    Medicine Catalogue (everyone), Stock (staff and administrators) and Requests (patients)
+    Medicine Catalogue (everyone) and Inventory (medical staff)
    ********************************************************** */
 
 const LOW_STOCK = 10;
@@ -31,30 +31,26 @@ function Field({ label, value }: { label: string; value: string }) {
   );
 }
 
-export default function MedicinesScreen() {
+// Shows the medicine catalogue and role-specific stock management controls.
+export default function MedicinesScreen({ tabs = false }: { tabs?: boolean }) {
+  // Medical staff can edit stock; administrators can also edit prices.
   const router = useRouter();
-  // Administrators can edit price and stock, staff can add or remove stock, patients can request a medicine.
   const { user } = useAuth();
   const isAdmin = user?.role === 'admin';
   const isPatient = user?.role === 'patient';
-  const canAdjust = user?.role === 'staff' || isAdmin;
+  const canManageStock = isAdmin || user?.role === 'staff';
   const [medicines, setMedicines] = useState<Medicine[] | null>(null);
   const [search, setSearch] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
-  // Only one medicine is expanded at a time; its price and stock are editable for administrators.
+  // Only one medicine is expanded at a time so its editable fields stay focused.
   const [openId, setOpenId] = useState<string | null>(null);
   const [price, setPrice] = useState('');
   const [stock, setStock] = useState('');
   const [saving, setSaving] = useState(false);
-  // Staff stock adjustments: the amount typed and which direction is running.
+  // Quick stock changes: the amount typed and which direction is running.
   const [amount, setAmount] = useState('1');
   const [adjusting, setAdjusting] = useState<'add' | 'remove' | null>(null);
-  // Patient request form for the expanded medicine.
-  const [requesting, setRequesting] = useState(false);
-  const [requestQty, setRequestQty] = useState('1');
-  const [requestNote, setRequestNote] = useState('');
-  const [sending, setSending] = useState(false);
 
   // Load the medicine list.
   const load = useCallback(async () => {
@@ -68,6 +64,7 @@ export default function MedicinesScreen() {
     }
   }, []);
 
+  // Reloads medicines whenever this screen regains focus.
   useFocusEffect(
     useCallback(() => {
       load();
@@ -92,17 +89,9 @@ export default function MedicinesScreen() {
     setPrice(m.price.toFixed(2));
     setStock(String(m.quantityInStock));
     setAmount('1');
-    setRequesting(false);
-    setRequestQty('1');
-    setRequestNote('');
   }
 
-  // Replace one medicine in the list with its updated version.
-  function replace(medicine: Medicine) {
-    setMedicines((current) => current?.map((item) => (item.id === medicine.id ? medicine : item)) ?? null);
-  }
-
-  // Add or remove stock by the typed amount (staff and administrators).
+  // Add or remove stock by the typed amount (medical staff and administrators).
   async function adjust(m: Medicine, direction: 'add' | 'remove') {
     const count = Number(amount);
     if (!amount.trim() || !Number.isInteger(count) || count < 1 || count > 10000) {
@@ -112,7 +101,7 @@ export default function MedicinesScreen() {
     setAdjusting(direction);
     try {
       const { medicine } = await api.adjustStock(m.id, direction === 'add' ? count : -count);
-      replace(medicine);
+      setMedicines((current) => current?.map((item) => (item.id === medicine.id ? medicine : item)) ?? null);
       setStock(String(medicine.quantityInStock));
     } catch (err) {
       notify("Couldn't update stock", errorMessage(err));
@@ -122,32 +111,11 @@ export default function MedicinesScreen() {
     }
   }
 
-  // Send a patient's request for this medicine to the clinic.
-  async function sendRequest(m: Medicine) {
-    const quantity = Number(requestQty);
-    if (!requestQty.trim() || !Number.isInteger(quantity) || quantity < 1 || quantity > 99) {
-      notify('Check the quantity', 'Enter a whole number from 1 to 99.');
-      return;
-    }
-    setSending(true);
-    try {
-      await api.requestMedication({ medicineId: m.id, quantity, note: requestNote.trim() });
-      setRequesting(false);
-      setRequestNote('');
-      notify('Request sent', 'Your doctor or nurse will review it. Follow it under Medication requests.');
-      router.push('/medicationRequests');
-    } catch (err) {
-      notify("Couldn't send request", errorMessage(err));
-    } finally {
-      setSending(false);
-    }
-  }
-
-  // Validate and save a medicine's price and stock.
+  // Validate and save a medicine's stock, plus its price for administrators.
   async function save(m: Medicine) {
-    const newPrice = Number(price);
     const newStock = Number(stock);
-    if (!price.trim() || !Number.isFinite(newPrice) || newPrice < 0) {
+    const newPrice = Number(price);
+    if (isAdmin && (!price.trim() || !Number.isFinite(newPrice) || newPrice < 0)) {
       notify('Check the price', 'Enter a price of 0 or more.');
       return;
     }
@@ -157,8 +125,11 @@ export default function MedicinesScreen() {
     }
     setSaving(true);
     try {
-      const { medicine } = await api.updateMedicine(m.id, { price: Math.round(newPrice * 100) / 100, quantityInStock: newStock });
-      replace(medicine);
+      const { medicine } = await api.updateMedicine(m.id, {
+        quantityInStock: newStock,
+        ...(isAdmin ? { price: Math.round(newPrice * 100) / 100 } : {}),
+      });
+      setMedicines((current) => current?.map((item) => (item.id === medicine.id ? medicine : item)) ?? null);
       notify('Saved', `${medicine.medicineName} was updated.`);
     } catch (err) {
       notify("Couldn't save", errorMessage(err));
@@ -169,12 +140,13 @@ export default function MedicinesScreen() {
 
   return (
     <Screen
+      tabs={tabs}
       refreshing={refreshing}
       onRefresh={() => {
         setRefreshing(true);
         load();
       }}>
-      <ThemedText type="subtitle">{canAdjust ? 'Medicine inventory' : 'Medicines'}</ThemedText>
+      <ThemedText type="subtitle">{canManageStock ? 'Medicine inventory' : 'Medicines'}</ThemedText>
       <TextField label="Search" value={search} onChangeText={setSearch} placeholder="Name or type" autoCapitalize="none" />
 
       {error ? (
@@ -211,7 +183,7 @@ export default function MedicinesScreen() {
                 </View>
                 {m.quantityInStock <= 0 ? (
                   <PillBadge label="Out of stock" tone="danger" />
-                ) : canAdjust ? (
+                ) : canManageStock ? (
                   <PillBadge label={`${m.quantityInStock} in stock`} tone={m.quantityInStock <= LOW_STOCK ? 'warning' : 'success'} />
                 ) : (
                   <PillBadge label="In stock" tone="success" />
@@ -223,7 +195,7 @@ export default function MedicinesScreen() {
                   <Field label="About" value={m.medicineDescription} />
                   <Field label="Standard dosage" value={m.standardDosage} />
                   <Field label="Possible side effects" value={m.sideEffects} />
-                  {canAdjust ? (
+                  {canManageStock ? (
                     <>
                       <TextField
                         label="Amount to add or remove"
@@ -249,37 +221,17 @@ export default function MedicinesScreen() {
                           onPress={() => adjust(m, 'remove')}
                         />
                       </View>
-                    </>
-                  ) : null}
-                  {isAdmin ? (
-                    <>
-                      <TextField label="Price" value={price} onChangeText={setPrice} keyboardType="decimal-pad" />
+                      {isAdmin ? <TextField label="Price" value={price} onChangeText={setPrice} keyboardType="decimal-pad" /> : null}
                       <TextField label="Quantity in stock" value={stock} onChangeText={setStock} keyboardType="number-pad" />
                       <Button label="Save changes" loading={saving} onPress={() => save(m)} />
                     </>
                   ) : null}
                   {isPatient ? (
-                    requesting ? (
-                      <>
-                        <TextField label="Quantity" value={requestQty} onChangeText={setRequestQty} keyboardType="number-pad" />
-                        <TextField
-                          label="Note for the clinic (optional)"
-                          value={requestNote}
-                          onChangeText={setRequestNote}
-                          multiline
-                          maxLength={300}
-                          placeholder="Why do you need it?"
-                        />
-                        <Button label="Send request" loading={sending} onPress={() => sendRequest(m)} />
-                        <Button label="Back" variant="secondary" onPress={() => setRequesting(false)} />
-                      </>
-                    ) : (
-                      <Button
-                        label={m.quantityInStock > 0 ? 'Request this medication' : 'Out of stock'}
-                        disabled={m.quantityInStock <= 0}
-                        onPress={() => setRequesting(true)}
-                      />
-                    )
+                    <Button
+                      label={m.quantityInStock > 0 ? 'Request this medication' : 'Out of stock'}
+                      disabled={m.quantityInStock <= 0}
+                      onPress={() => router.push('/medicationRequest')}
+                    />
                   ) : null}
                 </View>
               ) : null}
