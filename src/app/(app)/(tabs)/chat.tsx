@@ -10,8 +10,8 @@ import { Screen } from '@/components/ui/screen';
 import { Spacing } from '@/constants/theme';
 import { useAuth } from '@/context/auth';
 import { useTheme } from '@/hooks/use-theme';
-import { api, errorMessage, type ChatConversation } from '@/lib/api';
-import { formatDate, formatTime, staffTitle } from '@/lib/format';
+import { api, errorMessage, type ChatConversation, type DirectChat } from '@/lib/api';
+import { formatDate, formatTime, personName, staffTitle } from '@/lib/format';
 
 export default function ChatScreen() {
   const { appointmentId } = useLocalSearchParams<{ appointmentId?: string }>();
@@ -19,6 +19,7 @@ export default function ChatScreen() {
   const { user } = useAuth();
   const theme = useTheme();
   const [conversations, setConversations] = useState<ChatConversation[] | null>(null);
+  const [directChats, setDirectChats] = useState<DirectChat[]>([]);
   const [showHistory, setShowHistory] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
@@ -26,7 +27,9 @@ export default function ChatScreen() {
   const load = useCallback(async () => {
     try {
       setError(null);
-      setConversations((await api.chatConversations()).conversations);
+      const [appointmentChats, direct] = await Promise.all([api.chatConversations(), api.directChats()]);
+      setConversations(appointmentChats.conversations);
+      setDirectChats(direct.directChats);
     } catch (err) {
       setError(errorMessage(err));
     } finally {
@@ -76,6 +79,36 @@ export default function ChatScreen() {
           Text message your care team or patients about approved appointments.
         </ThemedText>
       </View>
+
+      {user?.role === 'patient' ? (
+        <Button label="View all medical staff" onPress={() => router.push('/staffDirectory')} />
+      ) : null}
+
+      {!showHistory && !appointmentId && directChats.length ? (
+        <View style={styles.gap}>
+          <ThemedText type="smallBold">Direct messages ({directChats.length})</ThemedText>
+          {directChats.map((chat) => (
+            <Pressable
+              key={chat.contact.id}
+              accessibilityRole="button"
+              accessibilityLabel={`Open chat with ${personName(chat.contact)}`}
+              onPress={() => router.push({ pathname: '/messages', params: { contactId: chat.contact.id } })}
+              style={({ pressed }) => [pressed && styles.pressed]}>
+              <ThemedView type="backgroundElement" style={[styles.card, { borderColor: theme.border }]}>
+                <View style={styles.details}>
+                  <ThemedText type="smallBold">
+                    {personName(chat.contact)}
+                    {chat.contact.staffRole ? ` · ${staffTitle(chat.contact.staffRole)}` : ''}
+                  </ThemedText>
+                  <ThemedText type="small" themeColor="textSecondary" numberOfLines={2}>
+                    {chat.lastMessage}
+                  </ThemedText>
+                </View>
+              </ThemedView>
+            </Pressable>
+          ))}
+        </View>
+      ) : null}
 
       {error ? (
         <View style={styles.gap}>

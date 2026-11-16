@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { ObjectId } from "mongodb";
 import { z } from "zod";
-import { appointments, medicalRecords, messages } from "../db.js";
+import { appointments, medicalRecords, messages, users } from "../db.js";
 import { requireAuth, requireRole } from "../middleware.js";
 import { httpError, isPast } from "../slots.js";
 
@@ -81,6 +81,110 @@ router.get("/conversations", async (req, res, next) => {
       };
     }));
     res.json({ conversations });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// ------------------------------------------------------------------
+//  Direct chats: a patient messages any doctor or nurse, no appointment needed.
+//  Direct messages are stored without an appointmentId.
+// ------------------------------------------------------------------
+
+const shapeMessage = (message) => ({
+  id: message._id.toString(),
+  appointmentId: message.appointmentId?.toString() ?? null,
+  patientId: message.patientId.toString(),
+  staffId: message.staffId.toString(),
+  senderId: message.senderId.toString(),
+  messageContent: message.messageContent,
+  sentDateTime: message.sentDateTime,
+  messageStatus: message.messageStatus,
+});
+
+const shapeContact = (user) => ({
+  id: user._id.toString(),
+  firstName: user.firstName,
+  lastName: user.lastName,
+  staffRole: user.staffRole,
+  phoneNumber: user.phoneNumber,
+});
+
+// Patients can start a direct chat with any active doctor or nurse. Staff can only
+// reply to a patient who has already messaged them directly.
+async function loadDirectContact(counterpartId, user) {
+  if (!ObjectId.isValid(counterpartId)) throw httpError(404, "Contact not found");
+  const _id = new ObjectId(counterpartId);
+  if (user.role === "patient") {
+    const staff = await users().findOne({ _id, role: "staff", staffRole: { $in: ["doctor", "nurse"] }, isActive: { $ne: false } });
+    if (!staff) throw httpError(404, "Staff member not found");
+    return { contact: staff, patientId: user._id, staffId: staff._id };
+  }
+  const patient = await users().findOne({ _id, role: "patient", isActive: { $ne: false } });
+  const started = patient && await messages().findOne(
+    { patientId: patient._id, staffId: user._id, appointmentId: null },
+    { projection: { _id: 1 } },
+  );
+  if (!started) throw httpError(404, "Conversation not found");
+  return { contact: patient, patientId: patient._id, staffId: user._id };
+}
+
+// GET /messages/direct: the direct chats the authenticated user has with messages in them.
+router.get("/direct", async (req, res, next) => {
+  try {
+    const isPatient = req.user.role === "patient";
+    const ownField = isPatient ? "patientId" : "staffId";
+    const otherField = isPatient ? "staffId" : "patientId";
+    const rows = await messages().aggregate([
+      { $match: { [ownField]: req.user._id, appointmentId: null, deletedBy: { $ne: req.user._id } } },
+      { $sort: { sentDateTime: -1 } },
+      { $group: { _id: "$" + otherField, lastMessage: { $first: "$messageContent" }, lastSentAt: { $first: "$sentDateTime" } } },
+      { $sort: { lastSentAt: -1 } },
+      { $lookup: { from: "users", localField: "_id", foreignField: "_id", as: "contact" } },
+      { $unwind: "$contact" },
+    ]).toArray();
+    res.json({
+      directChats: rows.map((row) => ({
+        contact: shapeContact(row.contact),
+        lastMessage: row.lastMessage,
+        lastSentAt: row.lastSentAt,
+      })),
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// GET /messages/direct/:contactId: the contact and the message thread with them.
+router.get("/direct/:contactId", async (req, res, next) => {
+  try {
+    const { contact, patientId, staffId } = await loadDirectContact(req.params.contactId, req.user);
+    const thread = await messages()
+      .find({ patientId, staffId, appointmentId: null, deletedBy: { $ne: req.user._id } })
+      .sort({ sentDateTime: 1 })
+      .toArray();
+    res.json({ contact: shapeContact(contact), messages: thread.map(shapeMessage) });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// POST /messages/direct/:contactId: send a text message in a direct chat.
+router.post("/direct/:contactId", async (req, res, next) => {
+  try {
+    const { messageContent } = z.object({ messageContent: z.string().trim().min(1).max(5000) }).parse(req.body);
+    const { patientId, staffId } = await loadDirectContact(req.params.contactId, req.user);
+    const message = {
+      patientId,
+      staffId,
+      senderId: req.user._id,
+      messageContent,
+      sentDateTime: new Date(),
+      messageStatus: "unread",
+      deletedBy: [],
+    };
+    const { insertedId } = await messages().insertOne(message);
+    res.status(201).json({ message: shapeMessage({ ...message, _id: insertedId }) });
   } catch (err) {
     next(err);
   }

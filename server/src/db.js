@@ -25,5 +25,6 @@ export const prescriptions = () => db.collection("prescriptions");
 export const prescriptionDetails = () => db.collection("prescriptionDetails");
 export const medicines = () => db.collection("medicines");
 export const refillRequests = () => db.collection("refillRequests");
+export const medicationRequests = () => db.collection("medicationRequests");
 export const messages = () => db.collection("messages");
 export const payments = () => db.collection("payments");

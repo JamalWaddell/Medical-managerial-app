@@ -9,15 +9,18 @@ import { Screen } from '@/components/ui/screen';
 import { TextField } from '@/components/ui/text-field';
 import { Spacing } from '@/constants/theme';
 import { useAuth } from '@/context/auth';
-import { api, errorMessage, type ChatConversation, type ChatMessage } from '@/lib/api';
+import { api, errorMessage, type ChatConversation, type ChatMessage, type DirectContact } from '@/lib/api';
 import { confirm, formatDate, formatTime, notify } from '@/lib/format';
 
 export default function MessagesScreen() {
-  const params = useLocalSearchParams<{ appointmentId?: string }>();
+  const params = useLocalSearchParams<{ appointmentId?: string; contactId?: string }>();
   const appointmentId = Array.isArray(params.appointmentId) ? params.appointmentId[0] : params.appointmentId;
+  // A direct chat is opened with the other person's ID instead of an appointment.
+  const contactId = Array.isArray(params.contactId) ? params.contactId[0] : params.contactId;
   const router = useRouter();
   const { user } = useAuth();
   const [conversation, setConversation] = useState<ChatConversation | null>(null);
+  const [contact, setContact] = useState<DirectContact | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [draft, setDraft] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -27,13 +30,20 @@ export default function MessagesScreen() {
   const [closing, setClosing] = useState(false);
 
   const load = useCallback(async () => {
-    if (!appointmentId) {
+    if (!appointmentId && !contactId) {
       setError('This chat is missing its appointment.');
       setLoading(false);
       return;
     }
     try {
       setError(null);
+      if (!appointmentId && contactId) {
+        const direct = await api.directMessages(contactId);
+        setContact(direct.contact);
+        setMessages(direct.messages);
+        return;
+      }
+      if (!appointmentId) return;
       const [{ conversations: available }, { messages: thread }] = await Promise.all([
         api.chatConversations(),
         api.chatMessages(appointmentId),
@@ -46,11 +56,16 @@ export default function MessagesScreen() {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [appointmentId]);
+  }, [appointmentId, contactId]);
 
   const refreshMessages = useCallback(async () => {
-    if (!appointmentId) return;
+    if (!appointmentId && !contactId) return;
     try {
+      if (!appointmentId && contactId) {
+        setMessages((await api.directMessages(contactId)).messages);
+        return;
+      }
+      if (!appointmentId) return;
       const [{ messages: thread }, { conversations: available }] = await Promise.all([
         api.chatMessages(appointmentId),
         api.chatConversations(),
@@ -60,7 +75,7 @@ export default function MessagesScreen() {
     } catch (err) {
       setError(errorMessage(err));
     }
-  }, [appointmentId]);
+  }, [appointmentId, contactId]);
 
   useFocusEffect(
     useCallback(() => {
@@ -74,11 +89,13 @@ export default function MessagesScreen() {
 
   async function send() {
     const content = draft.trim();
-    if (!appointmentId || !content || sending || conversation?.closed) return;
+    if ((!appointmentId && !contactId) || !content || sending || conversation?.closed) return;
     setSending(true);
     setError(null);
     try {
-      const { message } = await api.sendChatMessage(appointmentId, content);
+      const { message } = appointmentId
+        ? await api.sendChatMessage(appointmentId, content)
+        : await api.sendDirectMessage(contactId!, content);
       setMessages((current) => [...current, message]);
       setDraft('');
     } catch (err) {
@@ -106,7 +123,9 @@ export default function MessagesScreen() {
   }
 
   async function callOtherPerson() {
-    const phone = user?.role === 'patient' ? conversation?.staff.phoneNumber : conversation?.patient.phoneNumber;
+    const phone = contact
+      ? contact.phoneNumber
+      : user?.role === 'patient' ? conversation?.staff.phoneNumber : conversation?.patient.phoneNumber;
     if (!phone) {
       notify("Couldn't start call", 'No phone number is available for this contact.');
       return;
@@ -118,7 +137,9 @@ export default function MessagesScreen() {
     }
   }
 
-  const otherPerson = conversation
+  const otherPerson = contact
+    ? `${contact.staffRole === 'doctor' ? 'Dr. ' : ''}${contact.firstName} ${contact.lastName}`
+    : conversation
     ? user?.role === 'patient'
       ? `${conversation.staff.staffRole === 'doctor' ? 'Dr. ' : ''}${conversation.staff.firstName} ${conversation.staff.lastName}`
       : `${conversation.patient.firstName} ${conversation.patient.lastName}`
@@ -138,7 +159,7 @@ export default function MessagesScreen() {
           </ThemedText>
           <Button label="Back to chat history" variant="secondary" onPress={() => router.back()} />
         </View>
-      ) : conversation && !loading ? (
+      ) : (conversation || contact) && !loading ? (
         <View style={styles.composer}>
           <View style={styles.composerField}>
             <TextField
@@ -188,7 +209,7 @@ export default function MessagesScreen() {
       {error ? <ThemedText themeColor="danger">{error}</ThemedText> : null}
       {loading ? (
         <ThemedText themeColor="textSecondary">Loading messages…</ThemedText>
-      ) : conversation ? (
+      ) : conversation || contact ? (
         <View style={styles.messages}>
           {messages.length ? messages.map((message) => {
             const ownMessage = message.senderId === user?.id;

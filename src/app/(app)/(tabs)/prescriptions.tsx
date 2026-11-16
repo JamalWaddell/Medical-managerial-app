@@ -23,6 +23,7 @@ export default function PrescriptionsScreen() {
   // Store the prescriptions this account can see, plus how many refill requests are waiting.
   const [prescriptions, setPrescriptions] = useState<Prescription[] | null>(null);
   const [waitingRefills, setWaitingRefills] = useState(0);
+  const [waitingMedications, setWaitingMedications] = useState(0);
   const [filter, setFilter] = useState<'active' | 'history'>('active');
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
@@ -31,9 +32,14 @@ export default function PrescriptionsScreen() {
   const load = useCallback(async () => {
     try {
       setError(null);
-      const [list, refills] = await Promise.all([api.prescriptions(), api.refillRequests()]);
+      const [list, refills, medications] = await Promise.all([
+        api.prescriptions(),
+        api.refillRequests(),
+        api.medicationRequests(),
+      ]);
       setPrescriptions(list.prescriptions);
       setWaitingRefills(refills.refillRequests.filter((r) => r.status === 'pending').length);
+      setWaitingMedications(medications.medicationRequests.filter((r) => r.status === 'pending').length);
     } catch (err) {
       setError(errorMessage(err));
     } finally {
@@ -79,7 +85,12 @@ export default function PrescriptionsScreen() {
           onPress={() => router.push('/prescriptionRequests')}
         />
         <Button
-          label={user.role === 'admin' ? 'Medicine inventory' : 'Medicine catalogue'}
+          label={waitingMedications ? `Medication requests (${waitingMedications} waiting)` : 'Medication requests'}
+          variant="secondary"
+          onPress={() => router.push('/medicationRequests')}
+        />
+        <Button
+          label={user.role === 'patient' ? 'Medicine catalogue' : 'Medicine inventory'}
           variant="secondary"
           onPress={() => router.push('/medicines')}
         />

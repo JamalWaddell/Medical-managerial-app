@@ -158,6 +158,27 @@ const refillRequestsValidator = {
   },
 };
 
+// Medication Requests Collection Validator (patient asks for a medicine outside a prescription)
+const medicationRequestsValidator = {
+  $jsonSchema: {
+    bsonType: "object",
+    required: ["patientId", "medicineId", "quantity", "status", "note", "createdAt"],
+    properties: {
+      patientId: { bsonType: "objectId" },
+      medicineId: { bsonType: "objectId" },
+      quantity: { bsonType: ["int", "long"], minimum: 1 },
+      status: { enum: ["pending", "approved", "denied", "cancelled"] },
+      note: { bsonType: "string" },
+      responseNote: { bsonType: "string" },
+      resolvedBy: { bsonType: "objectId" },
+      newPrescriptionId: { bsonType: "objectId" },
+      resolvedAt: { bsonType: "date" },
+      createdAt: { bsonType: "date" },
+      updatedAt: { bsonType: "date" },
+    },
+  },
+};
+
 // Contact Collection Validator
 const messagesValidator = {
   $jsonSchema: {
@@ -228,6 +249,7 @@ try {
     ["prescriptionDetails", prescriptionDetailsValidator, [{ prescriptionId: 1, medicineId: 1 }]],
     ["medicines", medicinesValidator, [{ medicineName: 1 }]],
     ["refillRequests", refillRequestsValidator, [{ patientId: 1, createdAt: -1 }, { staffId: 1, status: 1, createdAt: -1 }]],
+    ["medicationRequests", medicationRequestsValidator, [{ patientId: 1, createdAt: -1 }, { status: 1, createdAt: -1 }]],
     ["messages", messagesValidator, [{ patientId: 1, staffId: 1, sentDateTime: 1 }, { appointmentId: 1, sentDateTime: 1 }]],
     ["payments", paymentsValidator, [{ prescriptionId: 1, paymentDate: -1 }]],
   ];

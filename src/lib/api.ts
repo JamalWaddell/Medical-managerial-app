@@ -55,6 +55,21 @@ export type ChatConversation = {
   lastMessage: string | null;
 };
 
+// The other person in a direct chat (no appointment needed).
+export type DirectContact = {
+  id: string;
+  firstName: string;
+  lastName: string;
+  staffRole?: StaffRole;
+  phoneNumber: string;
+};
+
+export type DirectChat = {
+  contact: DirectContact;
+  lastMessage: string;
+  lastSentAt: string;
+};
+
 export type ChatMessage = {
   id: string;
   appointmentId: string | null;
@@ -149,6 +164,21 @@ export type RefillRequest = {
   createdAt: string;
   resolvedAt: string | null;
   prescription: Prescription | null;
+};
+
+export type MedicationRequest = {
+  id: string;
+  patientId: string;
+  patient: { id: string; firstName: string; lastName: string; dateOfBirth: string | null } | null;
+  medicineId: string;
+  medicine: Medicine | null;
+  quantity: number;
+  note: string;
+  status: RefillStatus;
+  responseNote: string;
+  newPrescriptionId: string | null;
+  createdAt: string;
+  resolvedAt: string | null;
 };
 
 export type Receipt = {
@@ -264,6 +294,12 @@ export const api = {
     request<{ messages: ChatMessage[] }>('GET', `/messages?appointmentId=${encodeURIComponent(appointmentId)}`),
   sendChatMessage: (appointmentId: string, messageContent: string) =>
     request<{ message: ChatMessage }>('POST', '/messages', { appointmentId, messageContent }),
+  // Direct chats: patients message any doctor or nurse; staff reply to patients who wrote to them.
+  directChats: () => request<{ directChats: DirectChat[] }>('GET', '/messages/direct'),
+  directMessages: (contactId: string) =>
+    request<{ contact: DirectContact; messages: ChatMessage[] }>('GET', `/messages/direct/${encodeURIComponent(contactId)}`),
+  sendDirectMessage: (contactId: string, messageContent: string) =>
+    request<{ message: ChatMessage }>('POST', `/messages/direct/${encodeURIComponent(contactId)}`, { messageContent }),
   closeChat: (appointmentId: string) =>
     request<{ closed: boolean }>('POST', `/messages/conversations/${encodeURIComponent(appointmentId)}/close`, {}),
   appointment: (id: string) => request<AppointmentResponse>('GET', `/appointments/${id}`),
@@ -295,6 +331,16 @@ export const api = {
   medicines: () => request<{ medicines: Medicine[] }>('GET', '/medicines'),
   updateMedicine: (id: string, input: { price?: number; quantityInStock?: number }) =>
     request<{ medicine: Medicine }>('PATCH', `/medicines/${id}`, input),
+
+  // Staff and administrators add (positive) or remove (negative) stock.
+  adjustStock: (id: string, adjustBy: number) =>
+    request<{ medicine: Medicine }>('PATCH', `/medicines/${id}/stock`, { adjustBy }),
+
+  medicationRequests: () => request<{ medicationRequests: MedicationRequest[] }>('GET', '/medication-requests'),
+  requestMedication: (input: { medicineId: string; quantity: number; note: string }) =>
+    request<{ medicationRequest: MedicationRequest }>('POST', '/medication-requests', input),
+  resolveMedicationRequest: (id: string, status: 'approved' | 'denied' | 'cancelled', responseNote = '') =>
+    request<{ medicationRequest: MedicationRequest }>('PATCH', `/medication-requests/${id}`, { status, responseNote }),
 
   patients: (search?: string) =>
     request<{ patients: PatientSummary[] }>('GET', `/patients${search ? `?q=${encodeURIComponent(search)}` : ''}`),

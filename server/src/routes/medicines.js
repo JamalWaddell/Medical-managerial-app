@@ -2,12 +2,12 @@ import { Router } from "express";
 import { ObjectId } from "mongodb";
 import { z } from "zod";
 import { medicines, prescriptionDetails } from "../db.js";
-import { requireAuth } from "../middleware.js";
+import { requireAuth, requireRole } from "../middleware.js";
 import { shapeMedicine } from "../prescription-helpers.js";
 import { httpError } from "../slots.js";
 
 /* ***********************************************
-     Medicine inventory routes for administrators
+     Medicine catalogue and inventory routes (staff adjust stock, administrators manage everything)
    *********************************************** */
 
 const router = Router();
@@ -94,18 +94,42 @@ router.patch("/:id", requireInventoryRole, async (req, res, next) => {
   }
 });
 
-router.patch("/:id/stock", requireInventoryRole, async (req, res, next) => {
+// PATCH /medicines/:id/stock: staff and administrators change the stock on hand.
+// Send { adjustBy: 5 } to add or { adjustBy: -3 } to remove, or { quantityInStock: 40 } to set an exact count.
+const stockSchema = z.union([
+  z.object({ adjustBy: z.number().int().min(-10000).max(10000).refine((n) => n !== 0, "Enter an amount to add or remove") }),
+  z.object({ quantityInStock: z.number().int().nonnegative() }),
+]);
+
+router.patch("/:id/stock", requireRole("staff", "admin"), async (req, res, next) => {
   try {
     if (!ObjectId.isValid(req.params.id)) throw httpError(404, "Medicine not found");
-    const { quantityInStock } = z.object({
-      quantityInStock: z.number().int().nonnegative(),
-    }).parse(req.body);
-    const medicine = await medicines().findOneAndUpdate(
-      { _id: new ObjectId(req.params.id) },
-      { $set: { quantityInStock, updatedAt: new Date() } },
-      { returnDocument: "after" },
-    );
-    if (!medicine) throw httpError(404, "Medicine not found");
+    const body = stockSchema.parse(req.body);
+    const _id = new ObjectId(req.params.id);
+    const now = new Date();
+
+    let medicine;
+    if ("adjustBy" in body) {
+      // Removing stock only matches when enough is on hand, so the count can never go below zero.
+      const filter = body.adjustBy < 0 ? { _id, quantityInStock: { $gte: -body.adjustBy } } : { _id };
+      medicine = await medicines().findOneAndUpdate(
+        filter,
+        { $inc: { quantityInStock: body.adjustBy }, $set: { updatedAt: now } },
+        { returnDocument: "after" },
+      );
+      if (!medicine) {
+        const current = await medicines().findOne({ _id });
+        if (!current) throw httpError(404, "Medicine not found");
+        throw httpError(409, `Only ${current.quantityInStock} of ${current.medicineName} in stock, so ${-body.adjustBy} cannot be removed`);
+      }
+    } else {
+      medicine = await medicines().findOneAndUpdate(
+        { _id },
+        { $set: { quantityInStock: body.quantityInStock, updatedAt: now } },
+        { returnDocument: "after" },
+      );
+      if (!medicine) throw httpError(404, "Medicine not found");
+    }
     res.json({ medicine: shapeMedicine(medicine) });
   } catch (err) {
     next(err);

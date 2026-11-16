@@ -19,6 +19,8 @@ export default function AppLayout() {
       <Stack.Screen name="prescription/new" options={{ title: 'New Prescription' }} />
       <Stack.Screen name="prescriptionRequests" options={{ title: 'Refill Requests' }} />
       <Stack.Screen name="prescriptionRefill" options={{ title: 'Request a Refill' }} />
+      <Stack.Screen name="medicationRequests" options={{ title: 'Medication Requests' }} />
+      <Stack.Screen name="staffDirectory" options={{ title: 'Medical Staff' }} />
       <Stack.Screen name="medicines" options={{ title: 'Medicines' }} />
     </Stack>
   );
