@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button';
 import { Chip } from '@/components/ui/chip';
 import { PickupBadge, PillBadge } from '@/components/ui/pill-badge';
 import { Screen } from '@/components/ui/screen';
+import { TextField } from '@/components/ui/text-field';
 import { Spacing } from '@/constants/theme';
 import { useAuth } from '@/context/auth';
 import {
@@ -27,6 +28,48 @@ import { confirm, formatMoney, notify, personName } from '@/lib/format';
    ******************************************* */
 
 const PAYMENT_METHODS = ['Credit card', 'Debit card', 'Cash'];
+const EMPTY_CARD_DETAILS = {
+  cardholderName: '',
+  cardNumber: '',
+  expiryDate: '',
+  securityCode: '',
+};
+
+function formatCardNumber(value: string) {
+  return value.replace(/\D/g, '').slice(0, 19).replace(/(.{4})/g, '$1 ').trim();
+}
+
+function formatExpiryDate(value: string) {
+  const digits = value.replace(/\D/g, '').slice(0, 4);
+  return digits.length > 2 ? `${digits.slice(0, 2)}/${digits.slice(2)}` : digits;
+}
+
+function isValidCardNumber(value: string) {
+  const digits = value.replace(/\D/g, '');
+  if (digits.length < 13 || digits.length > 19) return false;
+
+  let sum = 0;
+  let doubleDigit = false;
+  for (let index = digits.length - 1; index >= 0; index -= 1) {
+    let digit = Number(digits[index]);
+    if (doubleDigit) {
+      digit *= 2;
+      if (digit > 9) digit -= 9;
+    }
+    sum += digit;
+    doubleDigit = !doubleDigit;
+  }
+  return sum % 10 === 0;
+}
+
+function isValidExpiryDate(value: string) {
+  const match = /^(0[1-9]|1[0-2])\/(\d{2})$/.exec(value);
+  if (!match) return false;
+
+  const expiryMonth = (2000 + Number(match[2])) * 12 + Number(match[1]);
+  const currentMonth = new Date().getFullYear() * 12 + new Date().getMonth() + 1;
+  return expiryMonth >= currentMonth;
+}
 
 // Display one labeled detail.
 function Field({ label, value }: { label: string; value: string }) {
@@ -58,6 +101,8 @@ export default function PrescriptionDetailsScreen() {
   // Patients choose how to pay, and can open their receipt once paid.
   const [method, setMethod] = useState(PAYMENT_METHODS[0]);
   const [receipt, setReceipt] = useState<Receipt | null>(null);
+  const [cardDetails, setCardDetails] = useState(EMPTY_CARD_DETAILS);
+  const [paymentError, setPaymentError] = useState<string | null>(null);
 
   // Load the latest prescription.
   const reload = useCallback(async () => {
@@ -154,6 +199,26 @@ export default function PrescriptionDetailsScreen() {
 
   // Create the payment for the server-calculated total, then process it.
   async function pay() {
+    if (method !== 'Cash') {
+      if (!cardDetails.cardholderName.trim()) {
+        setPaymentError('Enter the name on the card.');
+        return;
+      }
+      if (!isValidCardNumber(cardDetails.cardNumber)) {
+        setPaymentError('Enter a valid card number.');
+        return;
+      }
+      if (!isValidExpiryDate(cardDetails.expiryDate)) {
+        setPaymentError('Enter a valid, unexpired date as MM/YY.');
+        return;
+      }
+      if (!/^\d{3,4}$/.test(cardDetails.securityCode)) {
+        setPaymentError('Enter a 3- or 4-digit security code.');
+        return;
+      }
+    }
+
+    setPaymentError(null);
     setBusy('pay');
     try {
       const { payment } = await api.createPayment(p.id, method);
@@ -164,6 +229,7 @@ export default function PrescriptionDetailsScreen() {
       notify("Payment didn't go through", errorMessage(err));
       await reload();
     } finally {
+      setCardDetails({ ...EMPTY_CARD_DETAILS });
       setBusy(null);
     }
   }
@@ -309,12 +375,73 @@ export default function PrescriptionDetailsScreen() {
           <ThemedText type="smallBold">Pay for this prescription</ThemedText>
           <View style={styles.methods}>
             {PAYMENT_METHODS.map((m) => (
-              <Chip key={m} label={m} selected={method === m} onPress={() => setMethod(m)} disabled={busy === 'pay'} />
+              <Chip
+                key={m}
+                label={m}
+                selected={method === m}
+                onPress={() => {
+                  setMethod(m);
+                  setCardDetails({ ...EMPTY_CARD_DETAILS });
+                  setPaymentError(null);
+                }}
+                disabled={busy === 'pay'}
+              />
             ))}
           </View>
+          {method !== 'Cash' ? (
+            <>
+              <TextField
+                label="Name on card"
+                value={cardDetails.cardholderName}
+                onChangeText={(cardholderName) => setCardDetails((current) => ({ ...current, cardholderName }))}
+                autoCapitalize="words"
+                maxLength={100}
+                editable={busy !== 'pay'}
+              />
+              <TextField
+                label="Card number"
+                value={cardDetails.cardNumber}
+                onChangeText={(cardNumber) => setCardDetails((current) => ({ ...current, cardNumber: formatCardNumber(cardNumber) }))}
+                keyboardType="number-pad"
+                maxLength={23}
+                autoCapitalize="none"
+                editable={busy !== 'pay'}
+              />
+              <View style={styles.cardFields}>
+                <View style={styles.cardField}>
+                  <TextField
+                    label="Expiry date"
+                    value={cardDetails.expiryDate}
+                    onChangeText={(expiryDate) => setCardDetails((current) => ({ ...current, expiryDate: formatExpiryDate(expiryDate) }))}
+                    keyboardType="number-pad"
+                    placeholder="MM/YY"
+                    maxLength={5}
+                    editable={busy !== 'pay'}
+                  />
+                </View>
+                <View style={styles.cardField}>
+                  <TextField
+                    label="Security code"
+                    value={cardDetails.securityCode}
+                    onChangeText={(securityCode) => setCardDetails((current) => ({ ...current, securityCode: securityCode.replace(/\D/g, '').slice(0, 4) }))}
+                    keyboardType="number-pad"
+                    maxLength={4}
+                    secureTextEntry
+                    secureToggleLabel="security code"
+                    editable={busy !== 'pay'}
+                  />
+                </View>
+              </View>
+            </>
+          ) : null}
+          {paymentError ? (
+            <ThemedText type="small" themeColor="danger" accessibilityRole="alert">
+              {paymentError}
+            </ThemedText>
+          ) : null}
           <Button label={`Pay ${formatMoney(p.total)}`} loading={busy === 'pay'} onPress={pay} />
           <ThemedText type="small" themeColor="textSecondary">
-            Payments are simulated for now. No card is charged.
+            Demo only—do not enter real card details. Card details are not sent or saved; the payment record is kept for the receipt.
           </ThemedText>
         </ThemedView>
       ) : null}
@@ -407,5 +534,7 @@ const styles = StyleSheet.create({
   quantityButton: { minWidth: 48, minHeight: 40, paddingHorizontal: Spacing.two },
   totalRow: { flexDirection: 'row', justifyContent: 'space-between' },
   methods: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
+  cardFields: { flexDirection: 'row', gap: Spacing.two },
+  cardField: { flex: 1 },
   receipt: { gap: Spacing.two },
 });

@@ -5,9 +5,23 @@ import { ThemedText } from '@/components/themed-text';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 
-type TextFieldProps = TextInputProps & { label: string; hint?: string; labelHidden?: boolean };
+type TextFieldProps = TextInputProps & {
+  label: string;
+  hint?: string;
+  labelHidden?: boolean;
+  secureToggleLabel?: string;
+};
 
-export function TextField({ label, hint, labelHidden = false, style, multiline, secureTextEntry, ...rest }: TextFieldProps) {
+export function TextField({
+  label,
+  hint,
+  labelHidden = false,
+  secureToggleLabel = 'password',
+  style,
+  multiline,
+  secureTextEntry,
+  ...rest
+}: TextFieldProps) {
   const theme = useTheme();
   // Password fields get a Show/Hide toggle.
   const [revealed, setRevealed] = useState(false);
@@ -33,7 +47,7 @@ export function TextField({ label, hint, labelHidden = false, style, multiline, 
         {secureTextEntry ? (
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={revealed ? 'Hide password' : 'Show password'}
+            accessibilityLabel={revealed ? `Hide ${secureToggleLabel}` : `Show ${secureToggleLabel}`}
             hitSlop={8}
             onPress={() => setRevealed((r) => !r)}
             style={styles.toggle}>

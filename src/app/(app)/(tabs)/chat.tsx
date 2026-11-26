@@ -7,6 +7,7 @@ import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Button } from '@/components/ui/button';
 import { Screen } from '@/components/ui/screen';
+import { UserAvatar } from '@/components/user-avatar';
 import { Spacing } from '@/constants/theme';
 import { useAuth } from '@/context/auth';
 import { useTheme } from '@/hooks/use-theme';
@@ -18,6 +19,7 @@ import { formatDate, formatTime, personName, staffTitle } from '@/lib/format';
              Messages Screen Tab
    ******************************************* */
 
+// Show active appointment chats and direct messages, with access to chat history.
 export default function ChatScreen() {
   const { appointmentId } = useLocalSearchParams<{ appointmentId?: string }>();
   const router = useRouter();
@@ -29,6 +31,7 @@ export default function ChatScreen() {
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
 
+  // Load appointment conversations and direct chats for the signed-in account.
   const load = useCallback(async () => {
     try {
       setError(null);
@@ -42,17 +45,20 @@ export default function ChatScreen() {
     }
   }, []);
 
+  // Refresh both chat lists whenever the tab becomes active.
   useFocusEffect(
     useCallback(() => {
       load();
     }, [load]),
   );
 
+  // Apply the optional appointment filter and active/history selection.
   const visible = (conversations ?? []).filter((conversation) => {
     if (appointmentId && conversation.appointmentId !== appointmentId) return false;
     return conversation.closed === showHistory;
   });
 
+  // Return the other participant's display name for the signed-in role.
   function otherPerson(conversation: ChatConversation) {
     if (user?.role === 'patient') {
       const { staff } = conversation;
@@ -100,14 +106,17 @@ export default function ChatScreen() {
               onPress={() => router.push({ pathname: '/messages', params: { contactId: chat.contact.id } })}
               style={({ pressed }) => [pressed && styles.pressed]}>
               <ThemedView type="backgroundElement" style={[styles.card, { borderColor: theme.border }]}>
-                <View style={styles.details}>
-                  <ThemedText type="smallBold">
-                    {personName(chat.contact)}
-                    {chat.contact.staffRole ? ` · ${staffTitle(chat.contact.staffRole)}` : ''}
-                  </ThemedText>
-                  <ThemedText type="small" themeColor="textSecondary" numberOfLines={2}>
-                    {chat.lastMessage}
-                  </ThemedText>
+                <View style={styles.cardContent}>
+                  <UserAvatar firstName={chat.contact.firstName} lastName={chat.contact.lastName} size={44} />
+                  <View style={styles.details}>
+                    <ThemedText type="smallBold">
+                      {personName(chat.contact)}
+                      {chat.contact.staffRole ? ` · ${staffTitle(chat.contact.staffRole)}` : ''}
+                    </ThemedText>
+                    <ThemedText type="small" themeColor="textSecondary" numberOfLines={2}>
+                      {chat.lastMessage}
+                    </ThemedText>
+                  </View>
                 </View>
               </ThemedView>
             </Pressable>
@@ -125,39 +134,43 @@ export default function ChatScreen() {
       ) : visible.length ? (
         <View style={styles.gap}>
           <ThemedText type="smallBold">{showHistory ? 'Chat history' : 'Active chats'} ({visible.length})</ThemedText>
-          {visible.map((conversation) => (
-            <Pressable
-              key={conversation.appointmentId}
-              accessibilityRole="button"
-              accessibilityLabel={`Open chat with ${otherPerson(conversation)}`}
-              onPress={() => router.push({
-                pathname: '/messages',
-                params: { appointmentId: conversation.appointmentId },
-              })}
-              style={({ pressed }) => [pressed && styles.pressed]}>
-              <ThemedView type="backgroundElement" style={[styles.card, { borderColor: theme.border }]}>
-                <View style={styles.cardContent}>
-                  <View style={styles.details}>
-                    <ThemedText type="smallBold">
-                      {formatDate(conversation.date)} · {formatTime(conversation.time)}
-                    </ThemedText>
-                    <ThemedText>Chat with {otherPerson(conversation)}</ThemedText>
-                    <ThemedText type="small" themeColor="textSecondary" numberOfLines={2}>
-                      {conversation.lastMessage ?? conversation.reason}
-                    </ThemedText>
+          {visible.map((conversation) => {
+            const participant = user?.role === 'patient' ? conversation.staff : conversation.patient;
+            return (
+              <Pressable
+                key={conversation.appointmentId}
+                accessibilityRole="button"
+                accessibilityLabel={`Open chat with ${otherPerson(conversation)}`}
+                onPress={() => router.push({
+                  pathname: '/messages',
+                  params: { appointmentId: conversation.appointmentId },
+                })}
+                style={({ pressed }) => [pressed && styles.pressed]}>
+                <ThemedView type="backgroundElement" style={[styles.card, { borderColor: theme.border }]}>
+                  <View style={styles.cardContent}>
+                    <UserAvatar firstName={participant.firstName} lastName={participant.lastName} size={44} />
+                    <View style={styles.details}>
+                      <ThemedText type="smallBold">
+                        {formatDate(conversation.date)} · {formatTime(conversation.time)}
+                      </ThemedText>
+                      <ThemedText>Chat with {otherPerson(conversation)}</ThemedText>
+                      <ThemedText type="small" themeColor="textSecondary" numberOfLines={2}>
+                        {conversation.lastMessage ?? conversation.reason}
+                      </ThemedText>
+                    </View>
+                    <View style={[styles.openIcon, { borderColor: theme.border }]}>
+                      <SymbolView
+                        name={{ ios: 'arrow.up.right.square', android: 'open_in_new', web: 'open_in_new' }}
+                        size={20}
+                        weight="semibold"
+                        tintColor={theme.primary}
+                      />
+                    </View>
                   </View>
-                  <View style={[styles.openIcon, { borderColor: theme.border }]}>
-                    <SymbolView
-                      name={{ ios: 'arrow.up.right.square', android: 'open_in_new', web: 'open_in_new' }}
-                      size={20}
-                      weight="semibold"
-                      tintColor={theme.primary}
-                    />
-                  </View>
-                </View>
-              </ThemedView>
-            </Pressable>
-          ))}
+                </ThemedView>
+              </Pressable>
+            );
+          })}
         </View>
       ) : !error && conversations !== null ? (
         <ThemedText themeColor="textSecondary">

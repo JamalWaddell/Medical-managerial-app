@@ -1,11 +1,9 @@
-import { Platform, StyleSheet, View, type StyleProp, type TextStyle } from 'react-native';
+import { Image, Platform, StyleSheet, View, type StyleProp, type TextStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { MaxContentWidth, Spacing } from '@/constants/theme';
-
-// ClinixWordmark is a component that renders the CliniX wordmark with a specific style.
 
 export function ClinixWordmark({ style }: { style?: StyleProp<TextStyle> }) {
   return (
@@ -22,6 +20,12 @@ export function ClinixHeader() {
     <ThemedView
       style={[styles.header, { paddingTop: insets.top + Spacing.three }]}>
       <View style={styles.content}>
+        <Image
+          source={require('@/assets/images/extras/clinix-mark.png')}
+          accessibilityLabel="Clinix logo"
+          resizeMode="contain"
+          style={styles.logo}
+        />
         <ClinixWordmark />
       </View>
     </ThemedView>
@@ -37,7 +41,11 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: MaxContentWidth,
     alignSelf: 'center',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.two,
   },
+  logo: { width: 24, height: 32 },
   wordmark: {
     fontFamily: Platform.select({
       ios: 'Helvetica',

@@ -1,6 +1,6 @@
 import ProfileScreen from '../(tabs)/profile';
 
-// AdminProfileTab is a component that renders the ProfileScreen.
+// Reuse the shared profile screen inside the administrator tab navigator.
 export default function AdminProfileTab() {
   return <ProfileScreen />;
 }
