@@ -3,8 +3,9 @@ import { randomInt } from "node:crypto";
 import { Router } from "express";
 import { ObjectId } from "mongodb";
 import { z } from "zod";
-import { appointments, users } from "../db.js";
+import { appointments, medicationRequests, prescriptions, users } from "../db.js";
 import { publicUser, requireAuth, requireRole } from "../middleware.js";
+import { hydrate, roundMoney } from "../prescription-helpers.js";
 import { assertBookable, httpError } from "../slots.js";
 
 /* ********************************************************
@@ -433,6 +434,75 @@ router.delete("/users/:id", async (req, res, next) => {
     );
     if (!updated) throw httpError(404, "User not found");
     res.json({ user: publicUser(updated) });
+  } catch (err) {
+    next(err);
+  }
+});
+
+/* ********************************************************
+     Payment hub: every bill in the clinic, with its payment
+     and pickup status, for the administrator dashboard
+   ******************************************************** */
+
+const BILLING_STATUSES = ["unpaid", "pending_confirmation", "paid", "completed", "refunded", "cancelled"];
+
+// Where a bill stands, combining its payment with its prescription's pickup status.
+function billingStatusOf(bill) {
+  const paymentStatus = bill.payment?.paymentStatus;
+  if (paymentStatus === "paid") return bill.pickupStatus === "picked_up" ? "completed" : "paid";
+  if (paymentStatus === "pending") return "pending_confirmation";
+  if (paymentStatus === "refunded") return "refunded";
+  if (bill.pickupStatus === "cancelled") return "cancelled";
+  // No payment yet, or the last attempt failed.
+  return "unpaid";
+}
+
+// GET /admin/payments: every prescription bill with its payment, pickup status, source and a summary.
+router.get("/payments", async (_req, res, next) => {
+  try {
+    const rows = await prescriptions().find({}).sort({ updatedAt: -1, prescriptionDate: -1 }).toArray();
+    const ids = rows.map((row) => row._id);
+    const [hydrated, requests] = await Promise.all([
+      hydrate(rows),
+      ids.length
+        ? medicationRequests().find({ prescriptionId: { $in: ids } }, { projection: { prescriptionId: 1 } }).toArray()
+        : [],
+    ]);
+    const fromMedicationRequest = new Set(requests.map((request) => request.prescriptionId.toString()));
+
+    const bills = hydrated.map((prescription) => {
+      const billingStatus = billingStatusOf(prescription);
+      return {
+        ...prescription,
+        billingStatus,
+        source: prescription.refillOf ? "refill"
+          : fromMedicationRequest.has(prescription.id) ? "medication_request" : "prescription",
+        // A started or finished payment fixes the amount; otherwise the bill is the current total.
+        amountDue: prescription.payment && prescription.payment.paymentStatus !== "failed"
+          ? prescription.payment.amount
+          : prescription.total,
+        lastPaymentFailed: prescription.payment?.paymentStatus === "failed",
+      };
+    });
+
+    const counts = Object.fromEntries(BILLING_STATUSES.map((status) => [status, 0]));
+    let outstanding = 0;
+    let collected = 0;
+    for (const bill of bills) {
+      counts[bill.billingStatus] += 1;
+      if (bill.billingStatus === "unpaid" || bill.billingStatus === "pending_confirmation") outstanding += bill.amountDue;
+      if (bill.billingStatus === "paid" || bill.billingStatus === "completed") collected += bill.amountDue;
+    }
+
+    res.json({
+      bills,
+      summary: {
+        counts,
+        outstanding: roundMoney(outstanding),
+        collected: roundMoney(collected),
+        awaitingPickup: counts.paid,
+      },
+    });
   } catch (err) {
     next(err);
   }

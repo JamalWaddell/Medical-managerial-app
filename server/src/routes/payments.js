@@ -160,19 +160,21 @@ router.post("/:id/process", requireRole("patient"), async (req, res, next) => {
   }
 });
 
-// PATCH /payments/:id/status: update the status of a payment (e.g., mark as failed or refunded). Only administrators can update payment statuses.
+// PATCH /payments/:id/status: confirm a pending payment (paid), mark it failed, or refund a paid one. Only administrators can update payment statuses.
 router.patch("/:id/status", requireRole("admin"), async (req, res, next) => {
   try {
     const { payment, prescription } = await loadPayment(req.params.id, req.user);
     const { paymentStatus } = z.object({
-      paymentStatus: z.enum(["failed", "refunded"]),
+      paymentStatus: z.enum(["paid", "failed", "refunded"]),
     }).parse(req.body);
-    const allowed = payment.paymentStatus === "pending" && paymentStatus === "failed" ||
+    const allowed = payment.paymentStatus === "pending" && (paymentStatus === "paid" || paymentStatus === "failed") ||
       payment.paymentStatus === "paid" && paymentStatus === "refunded";
     if (!allowed) throw httpError(409, `A ${payment.paymentStatus} payment cannot become ${paymentStatus}`);
+    if (paymentStatus === "paid") validatePayment(payment, prescription);
+    const now = new Date();
     const result = await payments().updateOne(
       { _id: payment._id, paymentStatus: payment.paymentStatus },
-      { $set: { paymentStatus, updatedAt: new Date() } },
+      { $set: { paymentStatus, updatedAt: now, ...(paymentStatus === "paid" ? { paymentDate: now } : {}) } },
     );
     if (!result.matchedCount) throw httpError(409, "Payment status changed; refresh and try again");
     res.json({ payment: { ...payment, paymentStatus }, prescriptionId: prescription._id });

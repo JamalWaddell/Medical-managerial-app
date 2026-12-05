@@ -1,12 +1,14 @@
 import cors from "cors";
 import express from "express";
 import rateLimit from "express-rate-limit";
+import { cloudinaryConfigured } from "./cloudinary.js";
 import { config } from "./config.js";
 import { connectDb } from "./db.js";
 import { errorHandler } from "./middleware.js";
 import adminRoutes from "./routes/admin.js";
 import appointmentRoutes from "./routes/appointments.js";
 import authRoutes from "./routes/auth.js";
+import medicalHistoryRoutes from "./routes/medical-history.js";
 import medicalRecordRoutes from "./routes/medical-records.js";
 import medicationRequestRoutes from "./routes/medication-requests.js";
 import medicineRoutes from "./routes/medicines.js";
@@ -46,6 +48,7 @@ app.use(
 app.use("/api/staff", staffRoutes);
 app.use("/api/appointments", appointmentRoutes);
 app.use("/api/medical-records", medicalRecordRoutes);
+app.use("/api/medical-history", medicalHistoryRoutes);
 app.use("/api/patients", patientRoutes);
 app.use("/api/prescriptions", prescriptionRoutes);
 app.use("/api/refill-requests", refillRoutes);
@@ -61,4 +64,9 @@ app.use(errorHandler);
 
 // Start the server after successfully connecting to the database.
 await connectDb();
-app.listen(config.port, () => console.log(`Clinix API listening on http://localhost:${config.port}`));
+app.listen(config.port, () => {
+  console.log(`Clinix API listening on http://localhost:${config.port}`);
+  if (!cloudinaryConfigured()) {
+    console.warn("Cloudinary is not configured: medical history document uploads are disabled (see .env.example).");
+  }
+});

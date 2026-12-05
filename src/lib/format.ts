@@ -1,6 +1,6 @@
 import { Alert, Platform } from 'react-native';
 
-import type { AppointmentStatus, PickupStatus, RefillStatus } from '@/lib/api';
+import type { AppointmentStatus, BillingStatus, BillSource, PickupStatus, RefillStatus } from '@/lib/api';
 
 const pad = (n: number) => String(n).padStart(2, '0');
 
@@ -51,6 +51,21 @@ export const PICKUP_LABEL: Record<PickupStatus, string> = {
   approved: 'Approved',
   picked_up: 'Picked up',
   cancelled: 'Cancelled',
+};
+
+export const BILLING_LABEL: Record<BillingStatus, string> = {
+  unpaid: 'Unpaid',
+  pending_confirmation: 'Pending confirmation',
+  paid: 'Paid',
+  completed: 'Completed',
+  refunded: 'Refunded',
+  cancelled: 'Cancelled',
+};
+
+export const BILL_SOURCE_LABEL: Record<BillSource, string> = {
+  prescription: 'Prescription',
+  refill: 'Refill',
+  medication_request: 'Medication request',
 };
 
 export const REFILL_LABEL: Record<RefillStatus, string> = {

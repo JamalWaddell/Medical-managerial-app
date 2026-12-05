@@ -3,8 +3,8 @@ import { StyleSheet, View } from 'react-native';
 import { ThemedText } from '@/components/themed-text';
 import { Spacing, type ThemeColor } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import type { PickupStatus, RefillStatus } from '@/lib/api';
-import { PICKUP_LABEL, REFILL_LABEL } from '@/lib/format';
+import type { BillingStatus, PickupStatus, RefillStatus } from '@/lib/api';
+import { BILLING_LABEL, PICKUP_LABEL, REFILL_LABEL } from '@/lib/format';
 
 type PillBadgeProps = { label: string; tone: ThemeColor };
 
@@ -36,7 +36,20 @@ const REFILL_TONE: Record<RefillStatus, ThemeColor> = {
   cancelled: 'textSecondary',
 };
 
-export const PickupBadge = ({ status }: { status: PickupStatus }) => (
+export const BILLING_TONE: Record<BillingStatus, ThemeColor> = {
+  unpaid: 'danger',
+  pending_confirmation: 'warning',
+  paid: 'success',
+  completed: 'primary',
+  refunded: 'textSecondary',
+  cancelled: 'textSecondary',
+};
+
+export const BillingBadge = ({ status }: { status: BillingStatus }) => (
+  <PillBadge label={BILLING_LABEL[status]} tone={BILLING_TONE[status]} />
+);
+
+export const PickupBadge =({ status }: { status: PickupStatus }) => (
   <PillBadge label={PICKUP_LABEL[status]} tone={PICKUP_TONE[status]} />
 );
 

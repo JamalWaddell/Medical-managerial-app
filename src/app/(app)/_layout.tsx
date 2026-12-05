@@ -24,6 +24,8 @@ export default function AppLayout() {
       <Stack.Screen name="(appointments)/reschedule/[id]" options={{ title: 'Reschedule' }} />
       <Stack.Screen name="(records)/medical-records" options={{ title: 'Medical Records' }} />
       <Stack.Screen name="(records)/medicalRecords" options={{ title: 'Medical Records' }} />
+      <Stack.Screen name="(records)/medicalHistory" options={{ title: 'Medical History' }} />
+      <Stack.Screen name="(records)/patientHistorySearch" options={{ title: 'Patient Medical History' }} />
       <Stack.Screen name="(prescriptions)/prescription/[id]" options={{ title: 'Prescription' }} />
       <Stack.Screen name="(prescriptions)/prescription/new" options={{ title: 'New Prescription' }} />
       <Stack.Screen name="(prescriptions)/prescriptionRequests" options={{ title: 'Refill Requests' }} />
@@ -31,6 +33,7 @@ export default function AppLayout() {
       <Stack.Screen name="(medication)/medicationRequest" options={{ title: 'Request Medication' }} />
       <Stack.Screen name="(medication)/medicationRequests" options={{ title: 'Medication Requests' }} />
       <Stack.Screen name="(admin)/practitionerApplications" options={{ title: 'Practitioner Applications' }} />
+      <Stack.Screen name="(admin)/paymentHub" options={{ title: 'Payment Hub' }} />
       <Stack.Screen name="(medication)/medicines" options={{ title: 'Medicines' }} />
     </Stack>
   );

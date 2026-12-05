@@ -157,6 +157,14 @@ export default function MessagesScreen() {
       : `${conversation.patient.firstName} ${conversation.patient.lastName}`
     : 'Contact';
 
+  // Staff chatting with a patient: in a direct chat the contact is the patient (staff contacts have a
+  // staff role), otherwise the appointment names them.
+  const chatPatientId = user?.role !== 'staff'
+    ? null
+    : contact
+      ? (contact.staffRole ? null : contact.id)
+      : conversation?.patient.id ?? null;
+
   return (
     <Screen
       refreshing={refreshing}
@@ -213,6 +221,15 @@ export default function MessagesScreen() {
           </ThemedText>
         ) : null}
       </View>
+
+      {chatPatientId ? (
+        <Button
+          label="View medical history"
+          variant="secondary"
+          accessibilityLabel={`View ${otherPerson}'s medical history`}
+          onPress={() => router.push({ pathname: '/medicalHistory', params: { patientId: chatPatientId } })}
+        />
+      ) : null}
 
       {conversation?.canClose && !conversation.closed ? (
         <Button label="Close chat" variant="danger" loading={closing} onPress={closeChat} />

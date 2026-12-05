@@ -32,7 +32,15 @@
         }
       ],
       "expo-secure-store",
-      "expo-asset"
+      "expo-asset",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Allow $(PRODUCT_NAME) to access your photos so you can attach medical documents to your history.",
+          "cameraPermission": "Allow $(PRODUCT_NAME) to use your camera so you can photograph medical documents for your history.",
+          "microphonePermission": false
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,
