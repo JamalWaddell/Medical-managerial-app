@@ -31,7 +31,10 @@ export function Button({ label, icon, variant = 'primary', loading, disabled, st
       disabled={inactive}
       style={(state) => [
         styles.base,
-        { backgroundColor: background, borderColor: variant === 'danger' ? theme.danger : background },
+        {
+          backgroundColor: background,
+          borderColor: variant === 'danger' ? theme.danger : variant === 'secondary' ? theme.border : background,
+        },
         inactive && styles.inactive,
         state.pressed && styles.pressed,
         typeof style === 'function' ? style(state) : style,

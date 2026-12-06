@@ -1,7 +1,6 @@
 import cors from "cors";
 import express from "express";
 import rateLimit from "express-rate-limit";
-import { cloudinaryConfigured } from "./cloudinary.js";
 import { config } from "./config.js";
 import { connectDb } from "./db.js";
 import { errorHandler } from "./middleware.js";
@@ -66,7 +65,4 @@ app.use(errorHandler);
 await connectDb();
 app.listen(config.port, () => {
   console.log(`Clinix API listening on http://localhost:${config.port}`);
-  if (!cloudinaryConfigured()) {
-    console.warn("Cloudinary is not configured: medical history document uploads are disabled (see .env.example).");
-  }
 });

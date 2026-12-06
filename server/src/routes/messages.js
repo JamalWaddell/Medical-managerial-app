@@ -110,6 +110,10 @@ const shapeContact = (user) => ({
   phoneNumber: user.phoneNumber,
 });
 
+function isClosedBy(message, user) {
+  return Boolean(message?.closedBy?.some((userId) => userId.equals(user._id)));
+}
+
 // Patients can start a direct chat with any active doctor or nurse. Staff can only
 // reply to a patient who has already messaged them directly.
 async function loadDirectContact(counterpartId, user) {
@@ -138,7 +142,14 @@ router.get("/direct", async (req, res, next) => {
     const rows = await messages().aggregate([
       { $match: { [ownField]: req.user._id, appointmentId: null, deletedBy: { $ne: req.user._id } } },
       { $sort: { sentDateTime: -1 } },
-      { $group: { _id: "$" + otherField, lastMessage: { $first: "$messageContent" }, lastSentAt: { $first: "$sentDateTime" } } },
+      {
+        $group: {
+          _id: "$" + otherField,
+          lastMessage: { $first: "$messageContent" },
+          lastSentAt: { $first: "$sentDateTime" },
+          closedBy: { $first: "$closedBy" },
+        },
+      },
       { $sort: { lastSentAt: -1 } },
       { $lookup: { from: "users", localField: "_id", foreignField: "_id", as: "contact" } },
       { $unwind: "$contact" },
@@ -148,6 +159,7 @@ router.get("/direct", async (req, res, next) => {
         contact: shapeContact(row.contact),
         lastMessage: row.lastMessage,
         lastSentAt: row.lastSentAt,
+        closed: row.closedBy?.some((userId) => userId.equals(req.user._id)) ?? false,
       })),
     });
   } catch (err) {
@@ -163,7 +175,41 @@ router.get("/direct/:contactId", async (req, res, next) => {
       .find({ patientId, staffId, appointmentId: null, deletedBy: { $ne: req.user._id } })
       .sort({ sentDateTime: 1 })
       .toArray();
-    res.json({ contact: shapeContact(contact), messages: thread.map(shapeMessage) });
+    const lastMessage = thread[thread.length - 1];
+    res.json({
+      contact: { ...shapeContact(contact), closed: isClosedBy(lastMessage, req.user) },
+      messages: thread.map(shapeMessage),
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// POST /messages/direct/:contactId/close: move this user's direct chat into history.
+router.post("/direct/:contactId/close", async (req, res, next) => {
+  try {
+    const { patientId, staffId } = await loadDirectContact(req.params.contactId, req.user);
+    const filter = { patientId, staffId, appointmentId: null };
+    if (!(await messages().findOne(filter, { projection: { _id: 1 } }))) {
+      throw httpError(404, "Conversation not found");
+    }
+    await messages().updateMany(filter, { $addToSet: { closedBy: req.user._id } });
+    res.json({ closed: true });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// POST /messages/direct/:contactId/reopen: restore this user's direct chat to active chats.
+router.post("/direct/:contactId/reopen", async (req, res, next) => {
+  try {
+    const { patientId, staffId } = await loadDirectContact(req.params.contactId, req.user);
+    const filter = { patientId, staffId, appointmentId: null };
+    if (!(await messages().findOne(filter, { projection: { _id: 1 } }))) {
+      throw httpError(404, "Conversation not found");
+    }
+    await messages().updateMany(filter, { $pull: { closedBy: req.user._id } });
+    res.json({ closed: false });
   } catch (err) {
     next(err);
   }
@@ -174,6 +220,13 @@ router.post("/direct/:contactId", async (req, res, next) => {
   try {
     const { messageContent } = z.object({ messageContent: z.string().trim().min(1).max(5000) }).parse(req.body);
     const { patientId, staffId } = await loadDirectContact(req.params.contactId, req.user);
+    const lastMessage = await messages().findOne(
+      { patientId, staffId, appointmentId: null },
+      { sort: { sentDateTime: -1 }, projection: { closedBy: 1 } },
+    );
+    if (isClosedBy(lastMessage, req.user)) {
+      throw httpError(409, "Reopen this chat before sending a message");
+    }
     const message = {
       patientId,
       staffId,
@@ -182,6 +235,7 @@ router.post("/direct/:contactId", async (req, res, next) => {
       sentDateTime: new Date(),
       messageStatus: "unread",
       deletedBy: [],
+      closedBy: [],
     };
     const { insertedId } = await messages().insertOne(message);
     res.status(201).json({ message: shapeMessage({ ...message, _id: insertedId }) });

@@ -39,6 +39,7 @@ export default function MedicalRecordsScreen() {
   const [selectedPatient, setSelectedPatient] = useState<Appointment['patient'] | null>(null);
   const [appointment, setAppointment] = useState<Appointment | null>(null);
   const [history, setHistory] = useState<MedicalRecord[]>([]);
+  const [expandedRecordKey, setExpandedRecordKey] = useState<string | null>(null);
   // Hold editable record fields and the current request states.
   const [symptoms, setSymptoms] = useState('');
   const [notes, setNotes] = useState('');
@@ -209,6 +210,7 @@ export default function MedicalRecordsScreen() {
     const recordId = record.id ?? record._id;
     if (!recordId) return;
     setEditingRecordId(recordId);
+    setExpandedRecordKey(recordId);
     setEditingSymptoms(record.symptoms);
     setEditingNotes(record.notes);
     setEditingTreatment(record.treatment);
@@ -498,6 +500,9 @@ export default function MedicalRecordsScreen() {
         </View>
       ) : (
         <View style={styles.list}>
+          <ThemedText type="small" themeColor="textSecondary">
+            Tap a record to open its details.
+          </ThemedText>
           {selectedPatient && records.length > 0 ? (
             <ThemedText type="small" themeColor="textSecondary">
               {records.length} {records.length === 1 ? 'record' : 'records'}
@@ -509,11 +514,19 @@ export default function MedicalRecordsScreen() {
             const canEditRecord = user?.role === 'admin' ||
               (user?.role === 'staff' && record.staffId === user.id);
             const isEditing = recordId !== undefined && editingRecordId === recordId;
+            const isExpanded = expandedRecordKey === recordKey;
             return (
               <ThemedView
                 key={recordId ?? record.dateRecorded}
                 type="backgroundElement"
                 style={[styles.recordCard, { borderColor: theme.border }]}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`${isExpanded ? 'Hide' : 'Open'} medical record from ${formatLongDate(record.appointment?.date ?? record.dateRecorded.slice(0, 10))}`}
+                  accessibilityHint="Shows or hides this record's details"
+                  accessibilityState={{ expanded: isExpanded }}
+                  onPress={() => setExpandedRecordKey(isExpanded ? null : recordKey)}
+                  style={({ pressed }) => [styles.recordHeaderButton, pressed && styles.pressed]}>
                   <View style={styles.recordHeader}>
                     <View style={styles.recordHeading}>
                       <ThemedText type="smallBold">Visit record</ThemedText>
@@ -522,107 +535,114 @@ export default function MedicalRecordsScreen() {
                       </ThemedText>
                     </View>
                     <View style={[styles.recordTag, { backgroundColor: theme.backgroundSelected }]}>
-                      <ThemedText type="small" themeColor="primary">Clinical notes</ThemedText>
+                      <ThemedText type="small" themeColor="primary">
+                        {isExpanded ? 'Hide details' : 'View details'}
+                      </ThemedText>
                     </View>
                   </View>
-                  {user?.role !== 'patient' ? (
-                    <Field label="Patient" value={`${record.patient?.firstName ?? ''} ${record.patient?.lastName ?? ''}`.trim()} />
-                  ) : null}
-                  <ThemedView type="background" style={[styles.recordSection, { borderColor: theme.border }]}>
-                    <ThemedText type="smallBold" style={styles.sectionHeading}>Visit details</ThemedText>
-                    {record.appointment?.date ? (
-                      <Field
-                        label="Appointment"
-                        value={`${formatLongDate(record.appointment.date)}${record.appointment.time ? ` at ${formatTime(record.appointment.time)}` : ''}`}
-                      />
+                </Pressable>
+                {isExpanded ? (
+                  <View style={styles.recordDetails}>
+                    {user?.role !== 'patient' ? (
+                      <Field label="Patient" value={`${record.patient?.firstName ?? ''} ${record.patient?.lastName ?? ''}`.trim()} />
                     ) : null}
-                    {record.appointment?.reason ? <Field label="Reason for visit" value={record.appointment.reason} /> : null}
-                    <Field
-                      label="Clinician"
-                      value={`${record.staff?.staffRole === 'doctor' ? 'Dr. ' : ''}${record.staff?.firstName ?? ''} ${record.staff?.lastName ?? ''}`.trim()}
-                    />
-                  </ThemedView>
-                  <ThemedView type="background" style={[styles.recordSection, { borderColor: theme.border }]}>
-                    <ThemedText type="smallBold" style={styles.sectionHeading}>Clinical summary</ThemedText>
-                    <Field label="Symptoms" value={record.symptoms} />
-                    {record.notes ? <Field label="Clinical notes" value={record.notes} /> : null}
-                    <Field label="Treatment and care plan" value={record.treatment} />
-                  </ThemedView>
-                  {record.medications?.length ? (
                     <ThemedView type="background" style={[styles.recordSection, { borderColor: theme.border }]}>
-                      <ThemedText type="smallBold">Medication notes for prescriber</ThemedText>
-                      <ThemedText type="small" themeColor="textSecondary">
-                        These notes are for clinical reference and are not prescriptions.
-                      </ThemedText>
-                      {record.medications.map((medication, index) => (
-                        <View key={`${recordId}-medication-${index}`} style={styles.medicationRow}>
-                          <ThemedText themeColor="primary">•</ThemedText>
-                          <ThemedText style={styles.medicationName}>{medication}</ThemedText>
-                        </View>
-                      ))}
-                    </ThemedView>
-                  ) : null}
-                  <View style={styles.recordActions}>
-                    <Button
-                      label={Platform.OS === 'web' ? 'Download PDF' : 'Save / print PDF'}
-                      accessibilityLabel="Download medical record as PDF"
-                      icon={require('@/assets/images/extras/download_icon.png')}
-                      style={[styles.recordActionButton, styles.buttonWithIcon]}
-                      loading={exportingRecordKey === recordKey}
-                      disabled={exportingRecordKey !== null}
-                      onPress={() => downloadRecordPdf(record, recordKey)}
-                    />
-                    {canEditRecord && !isEditing ? (
-                      <Button
-                        label="Update record"
-                        variant="secondary"
-                        style={[
-                          styles.recordActionButton,
-                          { backgroundColor: theme.backgroundSelected, borderColor: theme.primary },
-                        ]}
-                        onPress={() => startEditingRecord(record)}
-                      />
-                    ) : null}
-                  </View>
-                  {isEditing ? (
-                    <ThemedView type="background" style={[styles.editPanel, { borderColor: theme.border }]}>
-                      <View style={styles.editHeader}>
-                        <ThemedText type="smallBold">Update medical record</ThemedText>
-                        <ThemedText type="small" themeColor="textSecondary">
-                          Changes are saved to the patient’s record.
-                        </ThemedText>
-                      </View>
-                      <TextField label="Symptoms" value={editingSymptoms} onChangeText={setEditingSymptoms} multiline maxLength={3000} />
-                      <TextField label="Clinical notes" value={editingNotes} onChangeText={setEditingNotes} multiline maxLength={5000} />
-                      <TextField label="Treatment and care plan" value={editingTreatment} onChangeText={setEditingTreatment} multiline maxLength={3000} />
-                      {user?.staffRole === 'doctor' ? (
-                        <TextField
-                          label="Medication notes (one per line; not prescriptions)"
-                          value={editingMedications}
-                          onChangeText={setEditingMedications}
-                          multiline
-                          maxLength={2400}
+                      <ThemedText type="smallBold" style={styles.sectionHeading}>Visit details</ThemedText>
+                      {record.appointment?.date ? (
+                        <Field
+                          label="Appointment"
+                          value={`${formatLongDate(record.appointment.date)}${record.appointment.time ? ` at ${formatTime(record.appointment.time)}` : ''}`}
                         />
                       ) : null}
-                      <View style={styles.actions}>
-                        <Button
-                          label="Save changes"
-                          style={styles.formButton}
-                          loading={savingRecordId === recordId}
-                          onPress={() => saveEditedRecord(record)}
-                        />
-                        <Button
-                          label="Cancel"
-                          variant="secondary"
-                          style={styles.formButton}
-                          onPress={() => {
-                            setEditingRecordId(null);
-                            setError(null);
-                          }}
-                        />
-                      </View>
+                      {record.appointment?.reason ? <Field label="Reason for visit" value={record.appointment.reason} /> : null}
+                      <Field
+                        label="Clinician"
+                        value={`${record.staff?.staffRole === 'doctor' ? 'Dr. ' : ''}${record.staff?.firstName ?? ''} ${record.staff?.lastName ?? ''}`.trim()}
+                      />
                     </ThemedView>
-                  ) : null}
+                    <ThemedView type="background" style={[styles.recordSection, { borderColor: theme.border }]}>
+                      <ThemedText type="smallBold" style={styles.sectionHeading}>Clinical summary</ThemedText>
+                      <Field label="Symptoms" value={record.symptoms} />
+                      {record.notes ? <Field label="Clinical notes" value={record.notes} /> : null}
+                      <Field label="Treatment and care plan" value={record.treatment} />
+                    </ThemedView>
+                    {record.medications?.length ? (
+                      <ThemedView type="background" style={[styles.recordSection, { borderColor: theme.border }]}>
+                        <ThemedText type="smallBold">Medication notes for prescriber</ThemedText>
+                        <ThemedText type="small" themeColor="textSecondary">
+                          These notes are for clinical reference and are not prescriptions.
+                        </ThemedText>
+                        {record.medications.map((medication, index) => (
+                          <View key={`${recordId}-medication-${index}`} style={styles.medicationRow}>
+                            <ThemedText themeColor="primary">•</ThemedText>
+                            <ThemedText style={styles.medicationName}>{medication}</ThemedText>
+                          </View>
+                        ))}
+                      </ThemedView>
+                    ) : null}
+                    <View style={styles.recordActions}>
+                      <Button
+                        label={Platform.OS === 'web' ? 'Download PDF' : 'Save / print PDF'}
+                        accessibilityLabel="Download medical record as PDF"
+                        icon={require('@/assets/images/extras/download_icon.png')}
+                        style={[styles.recordActionButton, styles.buttonWithIcon]}
+                        loading={exportingRecordKey === recordKey}
+                        disabled={exportingRecordKey !== null}
+                        onPress={() => downloadRecordPdf(record, recordKey)}
+                      />
+                      {canEditRecord && !isEditing ? (
+                        <Button
+                          label="Update record"
+                          variant="secondary"
+                          style={[
+                            styles.recordActionButton,
+                            { backgroundColor: theme.backgroundSelected, borderColor: theme.primary },
+                          ]}
+                          onPress={() => startEditingRecord(record)}
+                        />
+                      ) : null}
+                    </View>
+                    {isEditing ? (
+                      <ThemedView type="background" style={[styles.editPanel, { borderColor: theme.border }]}>
+                        <View style={styles.editHeader}>
+                          <ThemedText type="smallBold">Update medical record</ThemedText>
+                          <ThemedText type="small" themeColor="textSecondary">
+                            Changes are saved to the patient’s record.
+                          </ThemedText>
+                        </View>
+                        <TextField label="Symptoms" value={editingSymptoms} onChangeText={setEditingSymptoms} multiline maxLength={3000} />
+                        <TextField label="Clinical notes" value={editingNotes} onChangeText={setEditingNotes} multiline maxLength={5000} />
+                        <TextField label="Treatment and care plan" value={editingTreatment} onChangeText={setEditingTreatment} multiline maxLength={3000} />
+                        {user?.staffRole === 'doctor' ? (
+                          <TextField
+                            label="Medication notes (one per line; not prescriptions)"
+                            value={editingMedications}
+                            onChangeText={setEditingMedications}
+                            multiline
+                            maxLength={2400}
+                          />
+                        ) : null}
+                        <View style={styles.actions}>
+                          <Button
+                            label="Save changes"
+                            style={styles.formButton}
+                            loading={savingRecordId === recordId}
+                            onPress={() => saveEditedRecord(record)}
+                          />
+                          <Button
+                            label="Cancel"
+                            variant="secondary"
+                            style={styles.formButton}
+                            onPress={() => {
+                              setEditingRecordId(null);
+                              setError(null);
+                            }}
+                          />
+                        </View>
+                      </ThemedView>
+                    ) : null}
+                  </View>
+                ) : null}
               </ThemedView>
             );
           })}
@@ -671,14 +691,14 @@ const styles = StyleSheet.create({
   medicationName: { flex: 1 },
   medicationEntry: { gap: Spacing.two },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
-  recordActions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'stretch', gap: Spacing.two },
+  recordHeaderButton: { borderRadius: Spacing.two },
+  recordDetails: { gap: Spacing.three },
+  recordActions: { alignItems: 'center', gap: Spacing.two },
   editPanel: { padding: Spacing.three, borderRadius: Spacing.three, borderWidth: StyleSheet.hairlineWidth, gap: Spacing.three },
   editHeader: { gap: Spacing.one },
   recordActionButton: {
-    flexGrow: 1,
-    flexBasis: 140,
-    minWidth: 140,
-    maxWidth: 260,
+    width: '100%',
+    maxWidth: 280,
     minHeight: 48,
     paddingHorizontal: Spacing.three,
     borderRadius: Spacing.two,

@@ -101,12 +101,14 @@ export type DirectContact = {
   lastName: string;
   staffRole?: StaffRole;
   phoneNumber: string;
+  closed?: boolean;
 };
 
 export type DirectChat = {
   contact: DirectContact;
   lastMessage: string;
   lastSentAt: string;
+  closed: boolean;
 };
 
 export type ChatMessage = {
@@ -233,14 +235,6 @@ export type MedicationRequest = {
 
 export type MedicalHistoryStatus = 'current' | 'past';
 
-export type MedicalDocument = {
-  id: string;
-  originalName: string;
-  format: string;
-  bytes: number;
-  uploadedAt: string;
-};
-
 export type MedicalHistoryEntry = {
   id: string;
   patientId: string;
@@ -248,7 +242,6 @@ export type MedicalHistoryEntry = {
   status: MedicalHistoryStatus;
   since: string;
   details: string;
-  documents: MedicalDocument[];
   createdAt: string;
   updatedAt: string;
 };
@@ -382,34 +375,6 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   return data as T;
 }
 
-const UPLOAD_TIMEOUT_MS = 120_000;
-
-// Sends multipart form data (file uploads) with the same auth and error handling as `request`.
-async function upload<T>(path: string, form: FormData, send: typeof fetch = fetch): Promise<T> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), UPLOAD_TIMEOUT_MS);
-  let res: Response;
-  try {
-    // No Content-Type header: fetch adds the multipart boundary itself.
-    res = await send(`${BASE_URL}/api${path}`, {
-      method: 'POST',
-      signal: controller.signal,
-      headers: authToken ? { Authorization: `Bearer ${authToken}` } : {},
-      body: form,
-    });
-  } catch {
-    throw new ApiError("The upload didn't finish. Check your connection and try again.", 0);
-  } finally {
-    clearTimeout(timer);
-  }
-  const data = await res.json().catch(() => null);
-  if (!res.ok) {
-    if (res.status === 401 && authToken) onUnauthorized?.();
-    throw new ApiError(data?.error ?? 'Something went wrong', res.status);
-  }
-  return data as T;
-}
-
 type AuthResponse = { token: string; user: User };
 type AppointmentResponse = { appointment: Appointment };
 
@@ -450,6 +415,10 @@ export const api = {
     request<{ contact: DirectContact; messages: ChatMessage[] }>('GET', `/messages/direct/${encodeURIComponent(contactId)}`),
   sendDirectMessage: (contactId: string, messageContent: string) =>
     request<{ message: ChatMessage }>('POST', `/messages/direct/${encodeURIComponent(contactId)}`, { messageContent }),
+  closeDirectChat: (contactId: string) =>
+    request<{ closed: boolean }>('POST', `/messages/direct/${encodeURIComponent(contactId)}/close`, {}),
+  reopenDirectChat: (contactId: string) =>
+    request<{ closed: boolean }>('POST', `/messages/direct/${encodeURIComponent(contactId)}/reopen`, {}),
   closeChat: (appointmentId: string) =>
     request<{ closed: boolean }>('POST', `/messages/conversations/${encodeURIComponent(appointmentId)}/close`, {}),
   appointment: (id: string) => request<AppointmentResponse>('GET', `/appointments/${id}`),
@@ -496,19 +465,6 @@ export const api = {
   updateMedicalHistory: (id: string, input: Partial<MedicalHistoryInput>) =>
     request<{ entry: MedicalHistoryEntry }>('PATCH', `/medical-history/${encodeURIComponent(id)}`, input),
   deleteMedicalHistory: (id: string) => request<null>('DELETE', `/medical-history/${encodeURIComponent(id)}`),
-  uploadMedicalDocument: (entryId: string, form: FormData, send?: typeof fetch) =>
-    upload<{ entry: MedicalHistoryEntry }>(`/medical-history/${encodeURIComponent(entryId)}/documents`, form, send),
-  medicalDocumentLink: (entryId: string, documentId: string) =>
-    request<{ url: string; expiresAt: string }>(
-      'GET',
-      `/medical-history/${encodeURIComponent(entryId)}/documents/${encodeURIComponent(documentId)}/link`,
-    ),
-  deleteMedicalDocument: (entryId: string, documentId: string) =>
-    request<{ entry: MedicalHistoryEntry }>(
-      'DELETE',
-      `/medical-history/${encodeURIComponent(entryId)}/documents/${encodeURIComponent(documentId)}`,
-    ),
-
   medicines: () => request<{ medicines: Medicine[] }>('GET', '/medicines'),
   updateMedicine: (id: string, input: { price?: number; quantityInStock?: number }) =>
     request<{ medicine: Medicine }>('PATCH', `/medicines/${id}`, input),

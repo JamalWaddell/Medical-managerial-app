@@ -6,6 +6,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Button } from '@/components/ui/button';
+import { PillBadge } from '@/components/ui/pill-badge';
 import { Screen } from '@/components/ui/screen';
 import { UserAvatar } from '@/components/user-avatar';
 import { Spacing } from '@/constants/theme';
@@ -21,13 +22,13 @@ import { formatDate, formatTime, personName, staffTitle } from '@/lib/format';
 
 // Show active appointment chats and direct messages, with access to chat history.
 export default function ChatScreen() {
-  const { appointmentId } = useLocalSearchParams<{ appointmentId?: string }>();
+  const { appointmentId, history: historyParam } = useLocalSearchParams<{ appointmentId?: string; history?: string }>();
   const router = useRouter();
   const { user } = useAuth();
   const theme = useTheme();
   const [conversations, setConversations] = useState<ChatConversation[] | null>(null);
   const [directChats, setDirectChats] = useState<DirectChat[]>([]);
-  const [showHistory, setShowHistory] = useState(false);
+  const showHistory = historyParam === 'true';
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -57,6 +58,8 @@ export default function ChatScreen() {
     if (appointmentId && conversation.appointmentId !== appointmentId) return false;
     return conversation.closed === showHistory;
   });
+  const visibleDirectChats = directChats.filter((chat) => chat.closed === showHistory);
+  const hasVisibleChats = visible.length > 0 || (!appointmentId && visibleDirectChats.length > 0);
 
   // Return the other participant's display name for the signed-in role.
   function otherPerson(conversation: ChatConversation) {
@@ -80,8 +83,14 @@ export default function ChatScreen() {
           label={showHistory ? 'Back to active chats' : 'Chat history'}
           icon={require('@/assets/images/extras/history.png')}
           variant="primary"
-          style={[styles.historyButton, { backgroundColor: theme.success, borderColor: theme.success }]}
-          onPress={() => setShowHistory((history) => !history)}
+          style={[styles.historyButton, { backgroundColor: theme.primary, borderColor: theme.primary }]}
+          onPress={() => router.replace({
+            pathname: '/chat',
+            params: {
+              ...(appointmentId ? { appointmentId } : {}),
+              history: showHistory ? 'false' : 'true',
+            },
+          })}
         />
       )}>
       <View style={styles.header}>
@@ -92,27 +101,36 @@ export default function ChatScreen() {
       </View>
 
       {user?.role === 'patient' ? (
-        <Button label="View all medical staff" onPress={() => router.push('/staffDirectory')} />
+        <Button
+          label="Browse medical staff"
+          accessibilityHint="Opens the directory where you can start a direct chat"
+          onPress={() => router.push('/staffDirectory')}
+        />
       ) : null}
 
-      {!showHistory && !appointmentId && directChats.length ? (
+      {!appointmentId && visibleDirectChats.length ? (
         <View style={styles.gap}>
-          <ThemedText type="smallBold">Direct messages ({directChats.length})</ThemedText>
-          {directChats.map((chat) => (
+          <ThemedText type="smallBold">
+            {showHistory ? 'Direct message history' : 'Direct messages'} ({visibleDirectChats.length})
+          </ThemedText>
+          {visibleDirectChats.map((chat) => (
             <Pressable
               key={chat.contact.id}
               accessibilityRole="button"
-              accessibilityLabel={`Open chat with ${personName(chat.contact)}`}
+              accessibilityLabel={`${showHistory ? 'Reopen' : 'Open'} chat with ${personName(chat.contact)}`}
               onPress={() => router.push({ pathname: '/messages', params: { contactId: chat.contact.id } })}
               style={({ pressed }) => [pressed && styles.pressed]}>
               <ThemedView type="backgroundElement" style={[styles.card, { borderColor: theme.border }]}>
                 <View style={styles.cardContent}>
                   <UserAvatar firstName={chat.contact.firstName} lastName={chat.contact.lastName} size={44} />
                   <View style={styles.details}>
-                    <ThemedText type="smallBold">
-                      {personName(chat.contact)}
-                      {chat.contact.staffRole ? ` · ${staffTitle(chat.contact.staffRole)}` : ''}
-                    </ThemedText>
+                    <View style={styles.directTitle}>
+                      <ThemedText type="smallBold" numberOfLines={1}>
+                        {personName(chat.contact)}
+                        {chat.contact.staffRole ? ` · ${staffTitle(chat.contact.staffRole)}` : ''}
+                      </ThemedText>
+                      <PillBadge label={chat.closed ? 'History' : 'Active'} tone={chat.closed ? 'textSecondary' : 'primary'} />
+                    </View>
                     <ThemedText type="small" themeColor="textSecondary" numberOfLines={2}>
                       {chat.lastMessage}
                     </ThemedText>
@@ -172,7 +190,9 @@ export default function ChatScreen() {
             );
           })}
         </View>
-      ) : !error && conversations !== null ? (
+      ) : null}
+
+      {!error && conversations !== null && !hasVisibleChats ? (
         <ThemedText themeColor="textSecondary">
           {showHistory ? 'No chats have been closed yet.' : 'No active chats. Approved appointments will appear here.'}
         </ThemedText>
@@ -188,6 +208,7 @@ const styles = StyleSheet.create({
   card: { padding: Spacing.three, borderRadius: Spacing.three, borderWidth: 1 },
   cardContent: { flexDirection: 'row', alignItems: 'center', gap: Spacing.three },
   details: { flex: 1, gap: Spacing.one },
+  directTitle: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: Spacing.two },
   openIcon: { width: 40, height: 40, borderWidth: 1, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
   pressed: { opacity: 0.75 },
   historyButton: {

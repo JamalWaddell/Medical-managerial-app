@@ -9,6 +9,7 @@ import { Screen } from '@/components/ui/screen';
 import { TextField } from '@/components/ui/text-field';
 import { Spacing } from '@/constants/theme';
 import { useAuth } from '@/context/auth';
+import { useTheme } from '@/hooks/use-theme';
 import { api, errorMessage, type ChatConversation, type ChatMessage, type DirectContact } from '@/lib/api';
 import { confirm, formatDate, formatTime, notify } from '@/lib/format';
 
@@ -24,6 +25,7 @@ export default function MessagesScreen() {
   const contactId = Array.isArray(params.contactId) ? params.contactId[0] : params.contactId;
   const router = useRouter();
   const { user } = useAuth();
+  const theme = useTheme();
   const [conversation, setConversation] = useState<ChatConversation | null>(null);
   const [contact, setContact] = useState<DirectContact | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -69,7 +71,9 @@ export default function MessagesScreen() {
     if (!appointmentId && !contactId) return;
     try {
       if (!appointmentId && contactId) {
-        setMessages((await api.directMessages(contactId)).messages);
+        const direct = await api.directMessages(contactId);
+        setContact(direct.contact);
+        setMessages(direct.messages);
         return;
       }
       if (!appointmentId) return;
@@ -98,7 +102,7 @@ export default function MessagesScreen() {
   // Send the draft through the matching direct-message or appointment endpoint.
   async function send() {
     const content = draft.trim();
-    if ((!appointmentId && !contactId) || !content || sending || conversation?.closed) return;
+    if ((!appointmentId && !contactId) || !content || sending || conversation?.closed || contact?.closed) return;
     setSending(true);
     setError(null);
     try {
@@ -125,6 +129,36 @@ export default function MessagesScreen() {
     try {
       await api.closeChat(appointmentId);
       await load();
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setClosing(false);
+    }
+  }
+
+  async function closeDirectChat() {
+    if (!contact || !(await confirm(
+      'Close this chat?',
+      'It will be saved in Chat history. You can reopen it any time.',
+      'Close chat',
+    ))) return;
+    setClosing(true);
+    try {
+      await api.closeDirectChat(contact.id);
+      router.replace({ pathname: '/chat', params: { history: 'true' } });
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setClosing(false);
+    }
+  }
+
+  async function reopenDirectChat() {
+    if (!contact) return;
+    setClosing(true);
+    try {
+      await api.reopenDirectChat(contact.id);
+      setContact((current) => current ? { ...current, closed: false } : current);
     } catch (err) {
       setError(errorMessage(err));
     } finally {
@@ -177,7 +211,23 @@ export default function MessagesScreen() {
           <ThemedText themeColor="textSecondary">
             This chat is closed for both participants. Messages are saved in Chat history and remain available to read.
           </ThemedText>
-          <Button label="Back to chat history" variant="secondary" onPress={() => router.back()} />
+          <Button
+            label="Back to chat history"
+            variant="secondary"
+            onPress={() => router.replace({ pathname: '/chat', params: { history: 'true' } })}
+          />
+        </View>
+      ) : contact?.closed ? (
+        <View style={styles.closedChatFooter}>
+          <ThemedText themeColor="textSecondary">
+            This chat is saved in history. Reopen it whenever you’re ready to message again.
+          </ThemedText>
+          <Button label="Reopen chat" loading={closing} onPress={reopenDirectChat} />
+          <Button
+            label="Back to chat history"
+            variant="secondary"
+            onPress={() => router.replace({ pathname: '/chat', params: { history: 'true' } })}
+          />
         </View>
       ) : (conversation || contact) && !loading ? (
         <View style={styles.composer}>
@@ -234,6 +284,9 @@ export default function MessagesScreen() {
       {conversation?.canClose && !conversation.closed ? (
         <Button label="Close chat" variant="danger" loading={closing} onPress={closeChat} />
       ) : null}
+      {contact && !contact.closed && messages.length > 0 ? (
+        <Button label="Close chat" variant="secondary" loading={closing} onPress={closeDirectChat} />
+      ) : null}
 
       {error ? <ThemedText themeColor="danger">{error}</ThemedText> : null}
       {loading ? (
@@ -249,7 +302,12 @@ export default function MessagesScreen() {
                 <ThemedText type="small" themeColor="textSecondary" style={styles.senderName}>
                   {ownMessage ? `${user?.firstName} ${user?.lastName}` : otherPerson}
                 </ThemedText>
-                <ThemedView type="backgroundElement" style={styles.message}>
+                <ThemedView
+                  type="backgroundElement"
+                  style={[
+                    styles.message,
+                    ownMessage && { borderColor: theme.primary, borderWidth: StyleSheet.hairlineWidth },
+                  ]}>
                   <ThemedText>{message.messageContent}</ThemedText>
                   <ThemedText type="small" themeColor="textSecondary">
                     {new Date(message.sentDateTime).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}

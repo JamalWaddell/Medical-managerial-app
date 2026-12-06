@@ -202,6 +202,7 @@ const messagesValidator = {
       sentDateTime: { bsonType: "date" },
       messageStatus: { enum: ["unread", "read"] },
       deletedBy: { bsonType: "array", items: { bsonType: "objectId" } },
+      closedBy: { bsonType: "array", items: { bsonType: "objectId" } },
     },
   },
 };
@@ -223,34 +224,17 @@ const paymentsValidator = {
   },
 };
 
-// Medical History Collection Validator (patient-written conditions with private Cloudinary documents)
+// Medical History Collection Validator
 const medicalHistoryValidator = {
   $jsonSchema: {
     bsonType: "object",
-    required: ["patientId", "condition", "status", "documents", "createdAt"],
+    required: ["patientId", "condition", "status", "createdAt"],
     properties: {
       patientId: { bsonType: "objectId" },
       condition: { bsonType: "string", minLength: 1, maxLength: 120 },
       status: { enum: ["current", "past"] },
       since: { bsonType: "string", maxLength: 60 },
       details: { bsonType: "string", maxLength: 2000 },
-      documents: {
-        bsonType: "array",
-        maxItems: 5,
-        items: {
-          bsonType: "object",
-          required: ["_id", "publicId", "format", "bytes", "originalName", "uploadedAt"],
-          properties: {
-            _id: { bsonType: "objectId" },
-            publicId: { bsonType: "string", minLength: 1 },
-            format: { bsonType: "string" },
-            bytes: { bsonType: ["int", "long", "double"], minimum: 1, maximum: 10485760 },
-            originalName: { bsonType: "string", maxLength: 120 },
-            mimeType: { bsonType: "string" },
-            uploadedAt: { bsonType: "date" },
-          },
-        },
-      },
       createdAt: { bsonType: "date" },
       updatedAt: { bsonType: "date" },
     },
