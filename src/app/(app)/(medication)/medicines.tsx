@@ -1,6 +1,6 @@
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
@@ -13,9 +13,9 @@ import { useAuth } from '@/context/auth';
 import { api, errorMessage, type Medicine } from '@/lib/api';
 import { formatMoney, notify } from '@/lib/format';
 
-/* **********************************************************
-    Medicine Catalogue (everyone) and Inventory (medical staff)
-   ********************************************************** */
+/* *******************************************************
+    Medicine Catalogue (everyone) and Inventory (admins)
+   ******************************************************* */
 
 const LOW_STOCK = 10;
 
@@ -23,28 +23,30 @@ const LOW_STOCK = 10;
 function Field({ label, value }: { label: string; value: string }) {
   return (
     <View style={styles.field}>
-      <ThemedText type="small" themeColor="textSecondary">
+      <ThemedText type="small" themeColor="textSecondary" style={styles.fieldLabel}>
         {label}
       </ThemedText>
-      <ThemedText>{value || 'Not provided'}</ThemedText>
+      <ThemedText style={styles.fieldValue}>{value || 'Not provided'}</ThemedText>
     </View>
   );
 }
 
-// Shows the medicine catalogue and role-specific stock management controls.
+function Divider() {
+  return <ThemedView type="border" style={styles.divider} />;
+}
+
+// Shows the medicine catalogue and administrator-only inventory controls.
 export default function MedicinesScreen({ tabs = false }: { tabs?: boolean }) {
-  // Medical staff can edit stock; administrators can also edit prices.
   const router = useRouter();
   const { user } = useAuth();
   const isAdmin = user?.role === 'admin';
   const isPatient = user?.role === 'patient';
-  const canManageStock = isAdmin || user?.role === 'staff';
+  const canViewStock = isAdmin || user?.role === 'staff';
   const [medicines, setMedicines] = useState<Medicine[] | null>(null);
   const [search, setSearch] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
-  // Only one medicine is expanded at a time so its editable fields stay focused.
-  const [openId, setOpenId] = useState<string | null>(null);
+  const [selectedMedicineId, setSelectedMedicineId] = useState<string | null>(null);
   const [price, setPrice] = useState('');
   const [stock, setStock] = useState('');
   const [saving, setSaving] = useState(false);
@@ -78,20 +80,21 @@ export default function MedicinesScreen({ tabs = false }: { tabs?: boolean }) {
       (m) => !term || m.medicineName.toLowerCase().includes(term) || m.medicineType.toLowerCase().includes(term),
     );
   }, [medicines, search]);
+  const selectedMedicine = medicines?.find((medicine) => medicine.id === selectedMedicineId) ?? null;
 
-  // Expand a medicine and load its values into the edit fields.
-  function toggle(m: Medicine) {
-    if (openId === m.id) {
-      setOpenId(null);
-      return;
-    }
-    setOpenId(m.id);
+  // Open a medicine detail card and initialize its editable values.
+  function openMedicine(m: Medicine) {
+    setSelectedMedicineId(m.id);
     setPrice(m.price.toFixed(2));
     setStock(String(m.quantityInStock));
     setAmount('1');
   }
 
-  // Add or remove stock by the typed amount (medical staff and administrators).
+  function closeMedicine() {
+    setSelectedMedicineId(null);
+  }
+
+  // Add or remove stock by the typed amount.
   async function adjust(m: Medicine, direction: 'add' | 'remove') {
     const count = Number(amount);
     if (!amount.trim() || !Number.isInteger(count) || count < 1 || count > 10000) {
@@ -111,7 +114,7 @@ export default function MedicinesScreen({ tabs = false }: { tabs?: boolean }) {
     }
   }
 
-  // Validate and save a medicine's stock, plus its price for administrators.
+  // Validate and save a medicine's stock and price.
   async function save(m: Medicine) {
     const newStock = Number(stock);
     const newPrice = Number(price);
@@ -146,7 +149,7 @@ export default function MedicinesScreen({ tabs = false }: { tabs?: boolean }) {
         setRefreshing(true);
         load();
       }}>
-      <ThemedText type="subtitle">{canManageStock ? 'Medicine inventory' : 'Medicines'}</ThemedText>
+      <ThemedText type="subtitle">{canViewStock ? 'Medicine inventory' : 'Medicines'}</ThemedText>
       <TextField label="Search" value={search} onChangeText={setSearch} placeholder="Name or type" autoCapitalize="none" />
 
       {error ? (
@@ -166,14 +169,12 @@ export default function MedicinesScreen({ tabs = false }: { tabs?: boolean }) {
         </View>
       ) : (
         visible.map((m) => {
-          const open = openId === m.id;
           return (
             <ThemedView key={m.id} type="backgroundElement" style={styles.card}>
               <Pressable
                 accessibilityRole="button"
-                accessibilityState={{ expanded: open }}
-                accessibilityLabel={`${m.medicineName}, ${open ? 'collapse' : 'expand'} details`}
-                onPress={() => toggle(m)}
+                accessibilityLabel={`${m.medicineName}, view details`}
+                onPress={() => openMedicine(m)}
                 style={({ pressed }) => [styles.header, pressed && styles.pressed]}>
                 <View style={styles.headerText}>
                   <ThemedText type="smallBold">{m.medicineName}</ThemedText>
@@ -183,26 +184,74 @@ export default function MedicinesScreen({ tabs = false }: { tabs?: boolean }) {
                 </View>
                 {m.quantityInStock <= 0 ? (
                   <PillBadge label="Out of stock" tone="danger" />
-                ) : canManageStock ? (
+                ) : canViewStock ? (
                   <PillBadge label={`${m.quantityInStock} in stock`} tone={m.quantityInStock <= LOW_STOCK ? 'warning' : 'success'} />
                 ) : (
                   <PillBadge label="In stock" tone="success" />
                 )}
               </Pressable>
+            </ThemedView>
+          );
+        })
+      )}
 
-              {open ? (
-                <View style={styles.details}>
-                  <Field label="About" value={m.medicineDescription} />
-                  <Field label="Standard dosage" value={m.standardDosage} />
-                  <Field label="Possible side effects" value={m.sideEffects} />
-                  {canManageStock ? (
-                    <>
+      {selectedMedicine ? (
+        <Modal visible transparent animationType="fade" onRequestClose={closeMedicine}>
+          <View style={styles.modalBackdrop}>
+            <KeyboardAvoidingView
+              style={styles.modalKeyboard}
+              behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+              <ThemedView type="backgroundElement" style={styles.modalCard}>
+                <ScrollView
+                  keyboardShouldPersistTaps="handled"
+                  contentContainerStyle={styles.modalContent}>
+                  <View style={styles.modalHeader}>
+                    <View style={styles.modalTitleGroup}>
+                      <ThemedText type="smallBold" style={styles.modalTitle}>{selectedMedicine.medicineName}</ThemedText>
+                      <ThemedText type="small" themeColor="textSecondary" style={styles.modalMeta}>
+                        {selectedMedicine.medicineType} · {formatMoney(selectedMedicine.price)}
+                      </ThemedText>
+                    </View>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel="Close medicine details"
+                      onPress={closeMedicine}
+                      style={styles.closeButton}>
+                      <ThemedText type="smallBold" themeColor="primary">Close</ThemedText>
+                    </Pressable>
+                  </View>
+
+                  <View style={styles.modalStatus}>
+                    {selectedMedicine.quantityInStock <= 0 ? (
+                      <PillBadge label="Out of stock" tone="danger" />
+                    ) : canViewStock ? (
+                      <PillBadge
+                        label={`${selectedMedicine.quantityInStock} in stock`}
+                        tone={selectedMedicine.quantityInStock <= LOW_STOCK ? 'warning' : 'success'}
+                      />
+                    ) : (
+                      <PillBadge label="In stock" tone="success" />
+                    )}
+                  </View>
+
+                  <ThemedView type="background" style={styles.detailsPanel}>
+                    <ThemedText type="smallBold" style={styles.sectionTitle}>Medicine information</ThemedText>
+                    <Field label="About" value={selectedMedicine.medicineDescription} />
+                    <Divider />
+                    <Field label="Standard dosage" value={selectedMedicine.standardDosage} />
+                    <Divider />
+                    <Field label="Possible side effects" value={selectedMedicine.sideEffects} />
+                  </ThemedView>
+
+                  {isAdmin ? (
+                    <ThemedView type="background" style={styles.section}>
+                      <ThemedText type="smallBold">Inventory controls</ThemedText>
                       <TextField
                         label="Amount to add or remove"
                         value={amount}
                         onChangeText={setAmount}
                         keyboardType="number-pad"
-                        hint={`Currently ${m.quantityInStock} in stock`}
+                        hint={`Currently ${selectedMedicine.quantityInStock} in stock`}
                       />
                       <View style={styles.row}>
                         <Button
@@ -210,7 +259,7 @@ export default function MedicinesScreen({ tabs = false }: { tabs?: boolean }) {
                           style={styles.rowButton}
                           loading={adjusting === 'add'}
                           disabled={adjusting !== null}
-                          onPress={() => adjust(m, 'add')}
+                          onPress={() => adjust(selectedMedicine, 'add')}
                         />
                         <Button
                           label="Remove stock"
@@ -218,40 +267,77 @@ export default function MedicinesScreen({ tabs = false }: { tabs?: boolean }) {
                           style={styles.rowButton}
                           loading={adjusting === 'remove'}
                           disabled={adjusting !== null}
-                          onPress={() => adjust(m, 'remove')}
+                          onPress={() => adjust(selectedMedicine, 'remove')}
                         />
                       </View>
-                      {isAdmin ? <TextField label="Price" value={price} onChangeText={setPrice} keyboardType="decimal-pad" /> : null}
-                      <TextField label="Quantity in stock" value={stock} onChangeText={setStock} keyboardType="number-pad" />
-                      <Button label="Save changes" loading={saving} onPress={() => save(m)} />
+                      <Divider />
+                      <TextField label="Price" value={price} onChangeText={setPrice} keyboardType="decimal-pad" />
+                      <TextField
+                        label="Quantity in stock"
+                        value={stock}
+                        onChangeText={setStock}
+                        keyboardType="number-pad"
+                      />
+                      <Button label="Save changes" loading={saving} onPress={() => save(selectedMedicine)} />
+                    </ThemedView>
+                  ) : null}
+
+                  {isPatient ? (
+                    <>
+                      <Divider />
+                      <Button
+                        label={selectedMedicine.quantityInStock > 0 ? 'Request this medication' : 'Out of stock'}
+                        disabled={selectedMedicine.quantityInStock <= 0}
+                        onPress={() => router.push('/medicationRequest')}
+                      />
                     </>
                   ) : null}
-                  {isPatient ? (
-                    <Button
-                      label={m.quantityInStock > 0 ? 'Request this medication' : 'Out of stock'}
-                      disabled={m.quantityInStock <= 0}
-                      onPress={() => router.push('/medicationRequest')}
-                    />
-                  ) : null}
-                </View>
-              ) : null}
-            </ThemedView>
-          );
-        })
-      )}
+                </ScrollView>
+              </ThemedView>
+            </KeyboardAvoidingView>
+          </View>
+        </Modal>
+      ) : null}
     </Screen>
   );
 }
 
 // Keep the medicine list layout styles together.
 const styles = StyleSheet.create({
-  card: { padding: Spacing.three, borderRadius: Spacing.three, gap: Spacing.three },
+  card: { padding: Spacing.three, borderRadius: Spacing.three },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: Spacing.two },
   headerText: { flexShrink: 1, gap: Spacing.half },
-  details: { gap: Spacing.three },
+  detailsPanel: { padding: Spacing.three, borderRadius: Spacing.three, gap: Spacing.two },
+  section: { padding: Spacing.three, borderRadius: Spacing.three, gap: Spacing.two },
+  sectionTitle: { marginBottom: Spacing.one },
   row: { flexDirection: 'row', gap: Spacing.two },
   rowButton: { flex: 1 },
   field: { gap: Spacing.half },
+  fieldLabel: { fontSize: 12, lineHeight: 16, fontWeight: '700', letterSpacing: 0.4, textTransform: 'uppercase' },
+  fieldValue: { lineHeight: 22 },
   message: { minHeight: 200, justifyContent: 'center', alignItems: 'center', gap: Spacing.two },
   pressed: { opacity: 0.75 },
+  modalBackdrop: { flex: 1, justifyContent: 'center', backgroundColor: 'rgba(0, 0, 0, 0.55)', padding: Spacing.three },
+  modalKeyboard: { flex: 1, justifyContent: 'center' },
+  modalCard: {
+    width: '100%',
+    maxWidth: 560,
+    maxHeight: '90%',
+    alignSelf: 'center',
+    borderRadius: Spacing.three,
+    overflow: 'hidden',
+    elevation: 12,
+    shadowColor: '#000',
+    shadowOpacity: 0.2,
+    shadowRadius: 18,
+    shadowOffset: { width: 0, height: 8 },
+  },
+  modalContent: { padding: Spacing.three, gap: Spacing.two },
+  modalHeader: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: Spacing.two },
+  modalTitleGroup: { flex: 1, gap: Spacing.half },
+  modalTitle: { fontSize: 22, lineHeight: 28 },
+  modalMeta: { lineHeight: 20 },
+  modalStatus: { alignItems: 'flex-start' },
+  closeButton: { paddingVertical: Spacing.one, paddingHorizontal: Spacing.two, borderRadius: Spacing.two },
+  divider: { height: 1, width: '100%' },
 });

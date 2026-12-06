@@ -39,16 +39,19 @@ type HomeUpdate = {
 
 const RECENT_UPDATE_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 
+// Check whether a timestamp falls within the recent-update window.
 function isRecent(timestamp: string | null | undefined, now: number) {
   if (!timestamp) return false;
   const time = Date.parse(timestamp);
   return Number.isFinite(time) && time >= now - RECENT_UPDATE_WINDOW_MS && time <= now;
 }
 
+// Format the medicine names associated with a prescription update.
 function medicineNames(prescription: Prescription | null | undefined) {
   return prescription?.details.map((item) => item.medicine?.medicineName ?? 'Medicine').join(', ') || 'your prescription';
 }
 
+// Build a small, role-specific list of recent appointment and medication updates.
 function buildHomeUpdates(
   role: 'patient' | 'staff',
   appointments: Appointment[],
@@ -194,6 +197,7 @@ function buildHomeUpdates(
     .slice(0, 4);
 }
 
+// Keep each dashboard request's failure separate so the other cards can still load.
 function settle<T>(promise: Promise<T>): Promise<{ value: T } | { error: unknown }> {
   return promise.then(
     (value) => ({ value }),
@@ -201,8 +205,9 @@ function settle<T>(promise: Promise<T>): Promise<{ value: T } | { error: unknown
   );
 }
 
+// Show the next appointment and recent care updates for the signed-in account.
 export default function HomeScreen() {
-  // Navigate to the medical records screen.
+  // Provide navigation and load dashboard data for the signed-in user.
   const router = useRouter();
   const { user } = useAuth();
   const [nextAppointment, setNextAppointment] = useState<Appointment | null>(null);
@@ -213,6 +218,7 @@ export default function HomeScreen() {
   const [loadingUpdates, setLoadingUpdates] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
+  // Load appointment, refill, medication, and patient prescription data together.
   const loadHomeData = useCallback(async () => {
     setLoadingAppointments(true);
     setLoadingUpdates(true);
@@ -269,6 +275,7 @@ export default function HomeScreen() {
     }
   }, [user]);
 
+  // Refresh dashboard information whenever the user returns to Home.
   useFocusEffect(
     useCallback(() => {
       if (!user) return;
@@ -284,6 +291,7 @@ export default function HomeScreen() {
       : `With ${personName(nextAppointment.staff)}`
     : '';
 
+  // Route each update card to the screen where that item can be reviewed.
   function openUpdate(update: HomeUpdate) {
     if (update.destination === 'appointments') router.push('/appointments');
     else if (update.destination === 'refills') router.push('/prescriptionRequests');

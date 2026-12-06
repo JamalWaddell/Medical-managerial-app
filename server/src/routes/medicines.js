@@ -6,7 +6,7 @@ import { Router } from "express";
 import { ObjectId } from "mongodb";
 import { z } from "zod";
 import { medicines, prescriptionDetails } from "../db.js";
-import { requireAuth } from "../middleware.js";
+import { requireAuth, requireRole } from "../middleware.js";
 import { shapeMedicine } from "../prescription-helpers.js";
 import { httpError } from "../slots.js";
 
@@ -24,12 +24,6 @@ const medicineSchema = z.object({
   sideEffects: z.string().trim(),
   standardDosage: z.string().trim().default(""),
 });
-
-// Allows only staff and administrators to manage medicine inventory.
-function requireInventoryRole(req, res, next) {
-  if (req.user.role === "admin" || req.user.role === "staff") return next();
-  next(httpError(403, "Only medical staff can manage medicine inventory"));
-}
 
 // Loads a medicine by ID or throws a not-found error.
 async function loadMedicine(id) {
@@ -69,7 +63,7 @@ router.get("/:id", async (req, res, next) => {
 });
 
 // Creates a medicine after validating its catalogue and stock fields.
-router.post("/", requireInventoryRole, async (req, res, next) => {
+router.post("/", requireRole("admin"), async (req, res, next) => {
   try {
     const body = medicineSchema.parse(req.body);
     const now = new Date();
@@ -81,14 +75,11 @@ router.post("/", requireInventoryRole, async (req, res, next) => {
   }
 });
 
-// Updates medicine details while limiting staff to stock changes.
-router.patch("/:id", requireInventoryRole, async (req, res, next) => {
+// Updates medicine details. Only administrators can change catalogue or stock data.
+router.patch("/:id", requireRole("admin"), async (req, res, next) => {
   try {
     if (!ObjectId.isValid(req.params.id)) throw httpError(404, "Medicine not found");
     const body = medicineSchema.partial().refine((value) => Object.keys(value).length > 0, "Provide at least one field to update").parse(req.body);
-    if (req.user.role === "staff" && Object.keys(body).some((field) => field !== "quantityInStock")) {
-      throw httpError(403, "Medical staff can only update medicine stock");
-    }
     const medicine = await medicines().findOneAndUpdate(
       { _id: new ObjectId(req.params.id) },
       { $set: { ...body, updatedAt: new Date() } },
@@ -101,14 +92,14 @@ router.patch("/:id", requireInventoryRole, async (req, res, next) => {
   }
 });
 
-// PATCH /medicines/:id/stock: staff and administrators change the stock on hand.
+// PATCH /medicines/:id/stock: administrators change the stock on hand.
 // Send { adjustBy: 5 } to add or { adjustBy: -3 } to remove, or { quantityInStock: 40 } to set an exact count.
 const stockSchema = z.union([
   z.object({ adjustBy: z.number().int().min(-10000).max(10000).refine((n) => n !== 0, "Enter an amount to add or remove") }),
   z.object({ quantityInStock: z.number().int().nonnegative() }),
 ]);
 
-router.patch("/:id/stock", requireInventoryRole, async (req, res, next) => {
+router.patch("/:id/stock", requireRole("admin"), async (req, res, next) => {
   try {
     if (!ObjectId.isValid(req.params.id)) throw httpError(404, "Medicine not found");
     const body = stockSchema.parse(req.body);
@@ -144,7 +135,7 @@ router.patch("/:id/stock", requireInventoryRole, async (req, res, next) => {
 });
 
 // Deletes a medicine only when no prescription uses it.
-router.delete("/:id", requireInventoryRole, async (req, res, next) => {
+router.delete("/:id", requireRole("admin"), async (req, res, next) => {
   try {
     if (!ObjectId.isValid(req.params.id)) throw httpError(404, "Medicine not found");
     const medicineId = new ObjectId(req.params.id);

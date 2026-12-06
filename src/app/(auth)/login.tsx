@@ -1,10 +1,9 @@
 import { Link } from 'expo-router';
 import { useState } from 'react';
-import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Image, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
-import { ClinixWordmark } from '@/components/clinix-header';
 import { Button } from '@/components/ui/button';
 import { Screen } from '@/components/ui/screen';
 import { TextField } from '@/components/ui/text-field';
@@ -143,9 +142,12 @@ export default function LoginScreen() {
     <>
       <Screen centered>
         <View style={styles.loginForm}>
-          <View style={styles.brandPlaceholder}>
-            <ClinixWordmark style={styles.loginWordmark} />
-          </View>
+          <Image
+            source={require('@/assets/images/extras/logo_one.png')}
+            accessibilityLabel="Clinix"
+            resizeMode="contain"
+            style={styles.loginLogo}
+          />
 
           <View style={styles.header}>
             <ThemedText type="subtitle">Login</ThemedText>
@@ -340,7 +342,7 @@ export default function LoginScreen() {
 
 // Keep the login layout styles together.
 const styles = StyleSheet.create({
-  loginForm: { width: '100%', maxWidth: 480, gap: Spacing.three },
+  loginForm: { width: '100%', maxWidth: 480, alignSelf: 'center', gap: Spacing.three },
   header: { gap: Spacing.one },
   forgotPassword: { alignSelf: 'flex-end', paddingVertical: Spacing.one },
   modalBackdrop: { flex: 1, justifyContent: 'center', backgroundColor: 'rgba(0, 0, 0, 0.55)', padding: Spacing.three },
@@ -364,10 +366,9 @@ const styles = StyleSheet.create({
   closeButton: { paddingVertical: Spacing.one, paddingHorizontal: Spacing.two },
   footer: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: Spacing.two },
 
-  //For logo
-  brandPlaceholder: {
+  loginLogo: {
+    width: 240,
+    height: 192,
     alignSelf: 'center',
-    paddingTop: Spacing.two,
   },
-  loginWordmark: { fontSize: 36, lineHeight: 44 },
 });

@@ -16,6 +16,7 @@ import { confirm, formatDate, formatTime, notify } from '@/lib/format';
                 Messages Screen
    ******************************************* */
 
+// Render a direct or appointment-based conversation and its message composer.
 export default function MessagesScreen() {
   const params = useLocalSearchParams<{ appointmentId?: string; contactId?: string }>();
   const appointmentId = Array.isArray(params.appointmentId) ? params.appointmentId[0] : params.appointmentId;
@@ -33,6 +34,7 @@ export default function MessagesScreen() {
   const [sending, setSending] = useState(false);
   const [closing, setClosing] = useState(false);
 
+  // Load the selected direct-chat contact or appointment conversation and thread.
   const load = useCallback(async () => {
     if (!appointmentId && !contactId) {
       setError('This chat is missing its appointment.');
@@ -62,6 +64,7 @@ export default function MessagesScreen() {
     }
   }, [appointmentId, contactId]);
 
+  // Refresh the open thread and appointment chat state while the screen is active.
   const refreshMessages = useCallback(async () => {
     if (!appointmentId && !contactId) return;
     try {
@@ -81,6 +84,7 @@ export default function MessagesScreen() {
     }
   }, [appointmentId, contactId]);
 
+  // Load immediately on focus and poll for new messages until the screen is left.
   useFocusEffect(
     useCallback(() => {
       void load();
@@ -91,6 +95,7 @@ export default function MessagesScreen() {
     }, [load, refreshMessages]),
   );
 
+  // Send the draft through the matching direct-message or appointment endpoint.
   async function send() {
     const content = draft.trim();
     if ((!appointmentId && !contactId) || !content || sending || conversation?.closed) return;
@@ -109,6 +114,7 @@ export default function MessagesScreen() {
     }
   }
 
+  // Close an appointment chat after confirming with the signed-in user.
   async function closeChat() {
     if (!appointmentId || !(await confirm(
       'Close this chat?',
@@ -126,6 +132,7 @@ export default function MessagesScreen() {
     }
   }
 
+  // Open the device dialer using the other participant's available phone number.
   async function callOtherPerson() {
     const phone = contact
       ? contact.phoneNumber
@@ -141,6 +148,7 @@ export default function MessagesScreen() {
     }
   }
 
+  // Resolve the other participant's name for the header and message bubbles.
   const otherPerson = contact
     ? `${contact.staffRole === 'doctor' ? 'Dr. ' : ''}${contact.firstName} ${contact.lastName}`
     : conversation

@@ -1,6 +1,6 @@
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
@@ -12,6 +12,7 @@ import { useAuth } from '@/context/auth';
 import { useTheme } from '@/hooks/use-theme';
 import { api, errorMessage, type Appointment, type MedicalRecord } from '@/lib/api';
 import { formatLongDate, formatTime, notify } from '@/lib/format';
+import { exportMedicalRecord } from '@/lib/medical-record-export';
 
 type PatientVisit = {
   patient: Appointment['patient'];
@@ -51,6 +52,7 @@ export default function MedicalRecordsScreen() {
   const [editingTreatment, setEditingTreatment] = useState('');
   const [editingMedications, setEditingMedications] = useState('');
   const [savingRecordId, setSavingRecordId] = useState<string | null>(null);
+  const [exportingRecordKey, setExportingRecordKey] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [appointmentLoadError, setAppointmentLoadError] = useState<{ id: string; message: string } | null>(null);
   const [saving, setSaving] = useState(false);
@@ -242,6 +244,19 @@ export default function MedicalRecordsScreen() {
       setError(errorMessage(err));
     } finally {
       setSavingRecordId(null);
+    }
+  }
+
+  // Export one record and keep its button busy until the platform print flow opens.
+  async function downloadRecordPdf(record: MedicalRecord, recordKey: string) {
+    if (exportingRecordKey) return;
+    setExportingRecordKey(recordKey);
+    try {
+      await exportMedicalRecord(record);
+    } catch (err) {
+      notify("Couldn't download medical record", errorMessage(err));
+    } finally {
+      setExportingRecordKey(null);
     }
   }
 
@@ -490,6 +505,7 @@ export default function MedicalRecordsScreen() {
           ) : null}
           {records.map((record) => {
             const recordId = record.id ?? record._id;
+            const recordKey = recordId ?? `${record.patientId}:${record.dateRecorded}`;
             const canEditRecord = user?.role === 'admin' ||
               (user?.role === 'staff' && record.staffId === user.id);
             const isEditing = recordId !== undefined && editingRecordId === recordId;
@@ -546,14 +562,28 @@ export default function MedicalRecordsScreen() {
                       ))}
                     </ThemedView>
                   ) : null}
-                  {canEditRecord && !isEditing ? (
+                  <View style={styles.recordActions}>
                     <Button
-                      label="Update record"
-                      variant="secondary"
-                      style={styles.updateButton}
-                      onPress={() => startEditingRecord(record)}
+                      label={Platform.OS === 'web' ? 'Download PDF' : 'Save / print PDF'}
+                      accessibilityLabel="Download medical record as PDF"
+                      icon={require('@/assets/images/extras/download_icon.png')}
+                      style={[styles.recordActionButton, styles.buttonWithIcon]}
+                      loading={exportingRecordKey === recordKey}
+                      disabled={exportingRecordKey !== null}
+                      onPress={() => downloadRecordPdf(record, recordKey)}
                     />
-                  ) : null}
+                    {canEditRecord && !isEditing ? (
+                      <Button
+                        label="Update record"
+                        variant="secondary"
+                        style={[
+                          styles.recordActionButton,
+                          { backgroundColor: theme.backgroundSelected, borderColor: theme.primary },
+                        ]}
+                        onPress={() => startEditingRecord(record)}
+                      />
+                    ) : null}
+                  </View>
                   {isEditing ? (
                     <ThemedView type="background" style={[styles.editPanel, { borderColor: theme.border }]}>
                       <View style={styles.editHeader}>
@@ -641,8 +671,18 @@ const styles = StyleSheet.create({
   medicationName: { flex: 1 },
   medicationEntry: { gap: Spacing.two },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
+  recordActions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'stretch', gap: Spacing.two },
   editPanel: { padding: Spacing.three, borderRadius: Spacing.three, borderWidth: StyleSheet.hairlineWidth, gap: Spacing.three },
   editHeader: { gap: Spacing.one },
-  updateButton: { alignSelf: 'flex-start', minHeight: 42, paddingHorizontal: Spacing.three },
+  recordActionButton: {
+    flexGrow: 1,
+    flexBasis: 140,
+    minWidth: 140,
+    maxWidth: 260,
+    minHeight: 48,
+    paddingHorizontal: Spacing.three,
+    borderRadius: Spacing.two,
+  },
+  buttonWithIcon: { flexDirection: 'row', gap: Spacing.two },
   formButton: { flexGrow: 1 },
 });

@@ -4,7 +4,7 @@ import { ThemedText } from '@/components/themed-text';
 import { Button } from '@/components/ui/button';
 import { Screen } from '@/components/ui/screen';
 
-// AdminDashboardScreen is a component that renders the administration dashboard screen with a title, description etc.
+// Render the administrator landing page and its practitioner-review shortcut.
 export default function AdminDashboardScreen() {
   const router = useRouter();
 
