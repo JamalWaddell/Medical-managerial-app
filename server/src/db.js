@@ -28,3 +28,4 @@ export const refillRequests = () => db.collection("refillRequests");
 export const medicationRequests = () => db.collection("medicationRequests");
 export const messages = () => db.collection("messages");
 export const payments = () => db.collection("payments");
+export const medicalHistory = () => db.collection("medicalHistory");

@@ -217,6 +217,24 @@ export default function HomeScreen() {
   const [updatesError, setUpdatesError] = useState<string | null>(null);
   const [loadingUpdates, setLoadingUpdates] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [history, setHistory] = useState<{ current: number; past: number; documents: number } | null>(null);
+  const [historyError, setHistoryError] = useState<string | null>(null);
+
+  // Load a patient's own medical history counts for the Medical history card.
+  const loadHistory = useCallback(async () => {
+    if (user?.role !== 'patient') return;
+    try {
+      const { entries } = await api.medicalHistory();
+      setHistory({
+        current: entries.filter((entry) => entry.status === 'current').length,
+        past: entries.filter((entry) => entry.status === 'past').length,
+        documents: entries.reduce((sum, entry) => sum + entry.documents.length, 0),
+      });
+      setHistoryError(null);
+    } catch (err) {
+      setHistoryError(errorMessage(err));
+    }
+  }, [user]);
 
   // Load appointment, refill, medication, and patient prescription data together.
   const loadHomeData = useCallback(async () => {
@@ -280,7 +298,8 @@ export default function HomeScreen() {
     useCallback(() => {
       if (!user) return;
       void loadHomeData();
-    }, [loadHomeData, user]),
+      void loadHistory();
+    }, [loadHomeData, loadHistory, user]),
   );
 
   if (!user) return null;
@@ -308,6 +327,7 @@ export default function HomeScreen() {
       onRefresh={() => {
         setRefreshing(true);
         void loadHomeData();
+        void loadHistory();
       }}
       footer={(
         <Button
@@ -353,6 +373,39 @@ export default function HomeScreen() {
             ) : null}
           </ThemedView>
         )}
+      </View>
+      <View style={styles.appointmentSection}>
+        <ThemedText type="smallBold">Medical history</ThemedText>
+        <ThemedView type="backgroundElement" style={styles.appointmentCard}>
+          {user.role === 'patient' ? (
+            <>
+              {historyError ? (
+                <ThemedText type="small" themeColor="danger" accessibilityRole="alert">{historyError}</ThemedText>
+              ) : history && history.current + history.past > 0 ? (
+                <ThemedText type="small">
+                  {history.current} current · {history.past} past condition{history.past === 1 ? '' : 's'} ·{' '}
+                  {history.documents} document{history.documents === 1 ? '' : 's'}
+                </ThemedText>
+              ) : (
+                <ThemedText type="small" themeColor="textSecondary">
+                  Tell the clinic about medical issues you have had or have now, and upload supporting documents.
+                </ThemedText>
+              )}
+              <Button
+                label={history && history.current + history.past > 0 ? 'Update medical history' : 'Add medical history'}
+                variant="secondary"
+                onPress={() => router.push('/medicalHistory')}
+              />
+            </>
+          ) : (
+            <>
+              <ThemedText type="small" themeColor="textSecondary">
+                Look up a patient’s past and current conditions and their supporting documents.
+              </ThemedText>
+              <Button label="Find a patient" variant="secondary" onPress={() => router.push('/patientHistorySearch')} />
+            </>
+          )}
+        </ThemedView>
       </View>
       <View style={styles.updatesSection}>
         <View style={styles.updatesHeading}>

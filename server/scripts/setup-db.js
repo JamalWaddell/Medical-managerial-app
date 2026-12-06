@@ -223,6 +223,40 @@ const paymentsValidator = {
   },
 };
 
+// Medical History Collection Validator (patient-written conditions with private Cloudinary documents)
+const medicalHistoryValidator = {
+  $jsonSchema: {
+    bsonType: "object",
+    required: ["patientId", "condition", "status", "documents", "createdAt"],
+    properties: {
+      patientId: { bsonType: "objectId" },
+      condition: { bsonType: "string", minLength: 1, maxLength: 120 },
+      status: { enum: ["current", "past"] },
+      since: { bsonType: "string", maxLength: 60 },
+      details: { bsonType: "string", maxLength: 2000 },
+      documents: {
+        bsonType: "array",
+        maxItems: 5,
+        items: {
+          bsonType: "object",
+          required: ["_id", "publicId", "format", "bytes", "originalName", "uploadedAt"],
+          properties: {
+            _id: { bsonType: "objectId" },
+            publicId: { bsonType: "string", minLength: 1 },
+            format: { bsonType: "string" },
+            bytes: { bsonType: ["int", "long", "double"], minimum: 1, maximum: 10485760 },
+            originalName: { bsonType: "string", maxLength: 120 },
+            mimeType: { bsonType: "string" },
+            uploadedAt: { bsonType: "date" },
+          },
+        },
+      },
+      createdAt: { bsonType: "date" },
+      updatedAt: { bsonType: "date" },
+    },
+  },
+};
+
 // Create the collection with a validator, or update the validator if it already exists.
 async function ensureCollection(db, name, validator) {
   const existing = await db.listCollections({ name }).toArray();
@@ -262,6 +296,7 @@ try {
     ["medicationRequests", medicationRequestsValidator, [{ patientId: 1, createdAt: -1 }, { status: 1, createdAt: -1 }]],
     ["messages", messagesValidator, [{ patientId: 1, staffId: 1, sentDateTime: 1 }, { appointmentId: 1, sentDateTime: 1 }]],
     ["payments", paymentsValidator, [{ prescriptionId: 1, paymentDate: -1 }]],
+    ["medicalHistory", medicalHistoryValidator, [{ patientId: 1, status: 1, updatedAt: -1 }]],
   ];
 
   for (const [name, validator, indexes] of collections) {
