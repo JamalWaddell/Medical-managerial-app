@@ -498,11 +498,14 @@ export const api = {
   deleteMedicalHistory: (id: string) => request<null>('DELETE', `/medical-history/${encodeURIComponent(id)}`),
   uploadMedicalDocument: (entryId: string, form: FormData, send?: typeof fetch) =>
     upload<{ entry: MedicalHistoryEntry }>(`/medical-history/${encodeURIComponent(entryId)}/documents`, form, send),
-  medicalDocumentLink: (entryId: string, documentId: string) =>
-    request<{ url: string; expiresAt: string }>(
+  // The server returns a short-lived link path on the API host; the app turns it into a full URL.
+  medicalDocumentLink: async (entryId: string, documentId: string) => {
+    const { path, expiresAt } = await request<{ path: string; expiresAt: string }>(
       'GET',
       `/medical-history/${encodeURIComponent(entryId)}/documents/${encodeURIComponent(documentId)}/link`,
-    ),
+    );
+    return { url: `${BASE_URL}${path}`, expiresAt };
+  },
   deleteMedicalDocument: (entryId: string, documentId: string) =>
     request<{ entry: MedicalHistoryEntry }>(
       'DELETE',

@@ -223,7 +223,7 @@ const paymentsValidator = {
   },
 };
 
-// Medical History Collection Validator (patient-written conditions with private Cloudinary documents)
+// Medical History Collection Validator (patient-written conditions; documents live in the medicalDocuments GridFS bucket)
 const medicalHistoryValidator = {
   $jsonSchema: {
     bsonType: "object",
@@ -239,10 +239,10 @@ const medicalHistoryValidator = {
         maxItems: 5,
         items: {
           bsonType: "object",
-          required: ["_id", "publicId", "format", "bytes", "originalName", "uploadedAt"],
+          required: ["_id", "fileId", "format", "bytes", "originalName", "uploadedAt"],
           properties: {
             _id: { bsonType: "objectId" },
-            publicId: { bsonType: "string", minLength: 1 },
+            fileId: { bsonType: "objectId" },
             format: { bsonType: "string" },
             bytes: { bsonType: ["int", "long", "double"], minimum: 1, maximum: 10485760 },
             originalName: { bsonType: "string", maxLength: 120 },

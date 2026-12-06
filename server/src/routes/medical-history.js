@@ -1,42 +1,33 @@
 import { Router } from "express";
 import rateLimit from "express-rate-limit";
 import { ObjectId } from "mongodb";
-import multer from "multer";
 import { z } from "zod";
-import { deleteMedicalDocuments, medicalDocumentLink, uploadMedicalDocument } from "../cloudinary.js";
 import { medicalHistory, users } from "../db.js";
+import { deleteMedicalDocuments, medicalDocumentLink, sendMedicalDocument, storeMedicalDocument } from "../medical-documents.js";
 import { requireAuth, requireRole } from "../middleware.js";
 import { httpError } from "../slots.js";
+import { MIME_BY_FORMAT, receiveFile } from "../uploads.js";
 
 /* ***********************************************************************
     Patient-written medical history: past and current conditions, with
-    supporting documents stored privately in Cloudinary.
+    supporting documents stored privately in the clinic's own database.
 
     Patients manage their own history. Doctors, nurses and administrators
     can read any active patient's history (the same rule as medical records).
    *********************************************************************** */
 
 const router = Router();
+
+// GET /medical-history/files/:token: opens one document. The signed, short-lived token in the link
+// is the permission (it is only handed out after the checks below), so a browser can open it directly.
+router.get("/files/:token", sendMedicalDocument);
+
 router.use(requireAuth, requireRole("patient", "staff", "admin"));
 
 // Upload rules. The app (src/lib/medical-history.ts) checks the same limits before sending.
 const MAX_DOCUMENT_BYTES = 10 * 1024 * 1024;
 const MAX_DOCUMENTS_PER_ENTRY = 5;
 const MAX_ENTRIES_PER_PATIENT = 50;
-const MIME_BY_FORMAT = {
-  pdf: "application/pdf",
-  jpg: "image/jpeg",
-  png: "image/png",
-  webp: "image/webp",
-  heic: "image/heic",
-};
-
-// The type a phone declares for a file is unreliable (often application/octet-stream),
-// so the file's real format is decided from its contents after upload instead.
-const upload = multer({
-  storage: multer.memoryStorage(),
-  limits: { fileSize: MAX_DOCUMENT_BYTES, files: 1, fields: 5 },
-});
 
 // Uploads are slower and costlier than other requests, so cap them per client.
 const uploadLimiter = rateLimit({
@@ -46,17 +37,6 @@ const uploadLimiter = rateLimit({
   legacyHeaders: false,
   message: { error: "Too many uploads, try again in a few minutes" },
 });
-
-// Checks the file's first bytes, so a renamed file can't pass as a PDF or image.
-function detectFormat(buffer) {
-  const ascii = (start, end) => buffer.subarray(start, end).toString("latin1");
-  if (ascii(0, 5) === "%PDF-") return "pdf";
-  if (buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) return "jpg";
-  if (buffer.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return "png";
-  if (ascii(0, 4) === "RIFF" && ascii(8, 12) === "WEBP") return "webp";
-  if (ascii(4, 8) === "ftyp" && ["heic", "heix", "hevc", "heif", "mif1", "msf1"].includes(ascii(8, 12))) return "heic";
-  return null;
-}
 
 const STATUSES = ["current", "past"];
 
@@ -178,7 +158,7 @@ router.delete("/:id", async (req, res, next) => {
   try {
     const entry = await loadOwnEntry(req.params.id, req.user);
     await medicalHistory().deleteOne({ _id: entry._id });
-    await deleteMedicalDocuments((entry.documents ?? []).map((doc) => doc.publicId));
+    await deleteMedicalDocuments((entry.documents ?? []).map((doc) => doc.fileId));
     res.status(204).end();
   } catch (err) {
     next(err);
@@ -193,37 +173,25 @@ router.post("/:id/documents", uploadLimiter, async (req, res, next) => {
       throw httpError(409, `Each condition can have up to ${MAX_DOCUMENTS_PER_ENTRY} documents`);
     }
 
-    await new Promise((resolve, reject) => {
-      upload.single("file")(req, res, (err) => {
-        if (err instanceof multer.MulterError) {
-          reject(httpError(
-            err.code === "LIMIT_FILE_SIZE" ? 413 : 400,
-            err.code === "LIMIT_FILE_SIZE" ? "Files must be 10 MB or smaller" : "Upload one file at a time",
-          ));
-        } else if (err) {
-          reject(err);
-        } else {
-          resolve();
-        }
-      });
+    const file = await receiveFile(req, res, {
+      maxBytes: MAX_DOCUMENT_BYTES,
+      formats: Object.keys(MIME_BY_FORMAT),
+      formatMessage: "That file isn't a valid PDF, JPEG, PNG, WebP or HEIC",
     });
-    if (!req.file) throw httpError(400, "Choose a file to upload");
-    if (!req.file.size) throw httpError(400, "That file is empty");
-    const format = detectFormat(req.file.buffer);
-    if (!format) throw httpError(415, "That file isn't a valid PDF, JPEG, PNG, WebP or HEIC");
-
-    const stored = await uploadMedicalDocument(req.file.buffer, { patientId: req.user._id.toString() });
-    const originalName = String(req.body?.originalName || req.file.originalname || `document.${format}`)
-      .replace(/[\r\n\t]/g, " ")
-      .trim()
-      .slice(0, 120);
+    const mimeType = MIME_BY_FORMAT[file.format];
+    const fileId = await storeMedicalDocument(file.buffer, {
+      patientId: req.user._id,
+      entryId: entry._id,
+      originalName: file.originalName,
+      mimeType,
+    });
     const document = {
       _id: new ObjectId(),
-      publicId: stored.public_id,
-      format: stored.format || format,
-      bytes: stored.bytes ?? req.file.size,
-      originalName,
-      mimeType: MIME_BY_FORMAT[format],
+      fileId,
+      format: file.format,
+      bytes: file.size,
+      originalName: file.originalName,
+      mimeType,
       uploadedAt: new Date(),
     };
 
@@ -234,7 +202,7 @@ router.post("/:id/documents", uploadLimiter, async (req, res, next) => {
       { returnDocument: "after" },
     );
     if (!updated) {
-      await deleteMedicalDocuments([document.publicId]);
+      await deleteMedicalDocuments([document.fileId]);
       throw httpError(409, `Each condition can have up to ${MAX_DOCUMENTS_PER_ENTRY} documents`);
     }
     res.status(201).json({ entry: shapeEntry(updated) });
@@ -250,7 +218,7 @@ router.get("/:id/documents/:docId/link", async (req, res, next) => {
     const docId = parseId(req.params.docId, "Document not found");
     const document = (entry.documents ?? []).find((doc) => doc._id.equals(docId));
     if (!document) throw httpError(404, "Document not found");
-    res.json(medicalDocumentLink(document.publicId, document.format));
+    res.json(medicalDocumentLink(document.fileId));
   } catch (err) {
     next(err);
   }
@@ -268,7 +236,7 @@ router.delete("/:id/documents/:docId", async (req, res, next) => {
       { $pull: { documents: { _id: docId } }, $set: { updatedAt: new Date() } },
       { returnDocument: "after" },
     );
-    await deleteMedicalDocuments([document.publicId]);
+    await deleteMedicalDocuments([document.fileId]);
     res.json({ entry: shapeEntry(updated) });
   } catch (err) {
     next(err);
