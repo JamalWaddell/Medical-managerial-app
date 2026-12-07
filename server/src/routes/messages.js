@@ -114,8 +114,8 @@ function isClosedBy(message, user) {
   return Boolean(message?.closedBy?.some((userId) => userId.equals(user._id)));
 }
 
-// Patients can start a direct chat with any active doctor or nurse. Staff can only
-// reply to a patient who has already messaged them directly.
+// Patients can start a direct chat with any active doctor or nurse, and doctors and
+// nurses can start one with any active patient (found through the patient search).
 async function loadDirectContact(counterpartId, user) {
   if (!ObjectId.isValid(counterpartId)) throw httpError(404, "Contact not found");
   const _id = new ObjectId(counterpartId);
@@ -125,11 +125,7 @@ async function loadDirectContact(counterpartId, user) {
     return { contact: staff, patientId: user._id, staffId: staff._id };
   }
   const patient = await users().findOne({ _id, role: "patient", isActive: { $ne: false } });
-  const started = patient && await messages().findOne(
-    { patientId: patient._id, staffId: user._id, appointmentId: null },
-    { projection: { _id: 1 } },
-  );
-  if (!started) throw httpError(404, "Conversation not found");
+  if (!patient) throw httpError(404, "Patient not found");
   return { contact: patient, patientId: patient._id, staffId: user._id };
 }
 
