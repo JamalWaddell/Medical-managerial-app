@@ -1,105 +1,270 @@
-                              ************************************************
-                              *       README: How to boot up CLINIX          *
-                              ************************************************
+# Clinix
+
+Clinix is a mobile app for running a single medical clinic. Patients book appointments, request medicines and refills, pay bills, keep their medical history up to date and message their care team. Doctors and nurses manage appointments, prescriptions and medical records and chat with patients. Administrators manage users, medicine stock and payments.
+
+- **App:** Expo (React Native), runs on Android and iOS (`src/`)
+- **API server:** Node.js and Express (`server/`)
+- **Database:** MongoDB (MongoDB Atlas or a local MongoDB server)
+
+---
+
+## Features
+
+### Patients
+- Sign up, sign in, and reset a forgotten password
+- Book, reschedule and cancel appointments
+- View prescriptions, request refills, and request medicines from the clinic catalogue
+- See bills and pay for prescriptions
+- View medical records and export them
+- Keep a medical history of past and current conditions
+- Chat with their doctor or nurse about an appointment, or message any doctor or nurse directly
+
+### Doctors and nurses
+- Approve and manage appointments
+- Write prescriptions, approve refills and medicine requests, and mark prescriptions as picked up
+- Create and view medical records
+- Search for a patient to view their medical history
+- Search for a patient and start a direct chat, or reply from the Chat tab
+- Adjust medicine stock
+
+### Administrators
+- Dashboard with clinic activity and a **Payment Hub** showing every bill (unpaid, pending confirmation, paid, completed, refunded) and whether its prescription has been picked up
+- Confirm, fail or refund payments
+- Manage patient, staff and administrator accounts, approve practitioner applications, and issue temporary passwords
+- Manage the medicine inventory (prices and stock)
+
+---
 
 ## Requirements
 
-1. Node.js and npm
-2. A MongoDB database (local or hosted) and its connection URI (ONLY WHEN SETTING UP PERSONAL DATABASE)
-3. For mobile testing: Expo Go on a ios or android device, with the phone and development computer on the same Wi-Fi
-4. IDE: VS Code (BEST CHOICE)
+| What | Version / notes |
+|---|---|
+| Node.js and npm | Node.js 22 LTS or newer (tested with Node.js 24) |
+| MongoDB | A MongoDB Atlas cluster (free tier is fine) or a local MongoDB server, and its connection URI |
+| Phone | Android or iOS with the **Expo Go** app installed (for Expo SDK 58), on the **same Wi-Fi** as the computer |
+| Editor (optional) | VS Code |
 
-## 1. Install the app dependencies
+Optional: an Android emulator (Android Studio) or iOS Simulator (macOS with Xcode) instead of a phone.
 
-Open Terminal in 'Medical-managerial-app' project folder:
+---
 
-Run:-   npm install
+## Installation
 
+The project has two parts that are installed separately: the app (project root) and the API server (`server` folder).
 
-## 2. Install and configure the server
+### 1. Get the code
 
-Open a second terminal in the `Medical-managerial-app\server` folder and install its dependencies:
+```bash
+git clone https://github.com/JamalWaddell/Medical-managerial-app.git
+cd Medical-managerial-app
+```
 
+### 2. Install the app dependencies
 
-Run:-  npm install
+In the project folder:
 
-## Then
-Create a local environment file from the example:
-Copy-Item .env.example    and make a file called '.env'
+```bash
+npm install
+```
 
+### 3. Install the server dependencies
 
-Edit `server\.env` and set:
+Open a second terminal in the `server` folder:
 
-- `MONGODB_URI` to your MongoDB connection URI
+```bash
+cd server
+npm install
+```
 
-- `JWT_SECRET` to a long, private random value: Run:- node -e "console.log(require('crypto').randomBytes(64).toString('hex'))"
+### 4. Configure the server
 
-- Keep `DB_NAME=clinix` and `PORT=4000`, unless your setup requires different values
+Create `server/.env` by copying the example file:
 
-- Set `CLINIC_TIMEZONE` to the clinic's IANA timezone, such as `America/New_York`
+```bash
+# Windows (PowerShell)
+Copy-Item .env.example .env
+# macOS / Linux
+cp .env.example .env
+```
 
-Do not commit 'server\.env' or share its secrets.
+Then edit `server/.env`:
 
+| Variable | What to set |
+|---|---|
+| `MONGODB_URI` | Your MongoDB connection URI, e.g. `mongodb+srv://<user>:<password>@<cluster>.mongodb.net/` |
+| `JWT_SECRET` | A long random secret. Generate one with `node -e "console.log(require('crypto').randomBytes(64).toString('hex'))"` |
+| `DB_NAME` | Leave as `clinix` |
+| `PORT` | Leave as `4000` |
+| `CLINIC_TIMEZONE` | The clinic's IANA time zone, e.g. `America/Port_of_Spain` or `America/New_York` |
 
-This uses the connection settings in `server\.env`.
+> Never commit `server/.env` or share its contents. It is already listed in `.gitignore`.
 
-Still in the `Medical-managerial-app\server` terminal, create the database collections and add the starting medicines:
+**Using MongoDB Atlas?** In Atlas, open **Network Access** and add your computer's IP address (or `0.0.0.0/0` for testing). If your IP is not allowed, the server fails to start with a connection or timeout error.
 
+### 5. Set up the database
 
-Run:- npm run db:setup
-Run:- npm run db:seed
+Still in the `server` folder:
 
+```bash
+npm run db:setup   # creates the collections, validation rules and indexes
+npm run db:seed    # adds the 10 starting medicines
+```
 
-`db:seed` adds the clinic's 10 starting medicines (Paracetamol, Amoxicillin, Insulin, Ibuprofen, Jamieson C, Panadol, Histatussin, Amlodipine, Cetirizine, Lorazepam). It is safe to run again: medicines that already exist are left untouched. The prices and stock levels it sets are PLACEHOLDERS, so an administrator should set the real ones from the Medicine inventory screen. Run `npm run db:setup` again after pulling updates so new validators and indexes are applied.
+- `db:seed` adds Paracetamol, Amoxicillin, Insulin, Ibuprofen, Jamieson C, Panadol, Histatussin, Amlodipine, Cetirizine and Lorazepam. It is safe to run again; existing medicines are left alone. Prices and stock are placeholders that an administrator can change from the Inventory screen.
+- Run `npm run db:setup` again whenever you pull updates, so new rules and indexes are applied.
 
-## 3. Start the API server
+---
 
-In the same `Medical-managerial-app\server` terminal:
+## Running Clinix
 
+Two terminals must stay open: one for the API server and one for the app.
 
-Run:-   npm run dev
+### 1. Start the API server
 
+In the `server` folder:
 
-Leave this terminal running. The API listens on port `4000` by default.
+```bash
+npm run dev
+```
 
-## 4. Start the Expo app
+You should see `Clinix API listening on http://localhost:4000`. Leave it running.
 
-Open a third terminal in the `Medical-managerial-app` project folder:
+### 2. Start the app
 
+In the project folder:
 
-Run:- npx expo start
+```bash
+npx expo start
+```
 
+Then:
+- **Phone (recommended):** scan the QR code with Expo Go (Android) or the Camera app (iOS). The phone must be on the same Wi-Fi as the computer.
+- **Android emulator:** press `a`.
+- **iOS Simulator (macOS only):** press `i`.
+- **Web:** press `w`. The web version is not fully supported; use a phone or emulator for testing.
 
-When Expo starts:
+The app finds the API server automatically on the computer that runs Expo (port 4000).
 
-- **Web:** press `w` in the Expo terminal. (THIS HAS ERRORS, USE APPROACH BELLOW)
+---
 
-- **Android or iOS:** scan the QR code with Expo Go. Keep the phone and computer on the same Wi-Fi so the app can reach the API. (BEST APPROACH)
+## First-time setup: accounts
 
-- **Android emulator:** press `a` if an Android emulator is open. (ONLY IF U HAVE ANDROID EMULATOR)
+1. **Create an administrator.** Sign up in the app as a patient, then in the `server` folder run:
+   ```bash
+   npm run set-role -- you@example.com admin
+   ```
+   Sign out and sign back in to get the administrator screens.
+2. **Add doctors and nurses.** Either sign up as a **Practitioner** and approve the application as an administrator (Dashboard → Practitioner applications), or set the role directly:
+   ```bash
+   npm run set-role -- doctor@example.com staff doctor
+   npm run set-role -- nurse@example.com staff nurse
+   ```
+3. **Patients** sign up from the app's sign-up screen. Patient accounts are active straight away.
 
-Keep both the API server and Expo terminals running while testing.
+Notes:
+- Practitioner accounts can't see any patient or clinic data until an administrator approves them.
+- Deleting an account disables sign-in but keeps its appointments, prescriptions, payments and records.
+- **Forgotten passwords:** the user taps "Forgot password?" on the login screen; an administrator sees the request in the Users tab and generates an 8-character temporary password to give to the user. It works once and expires after one hour.
+- Clinix represents one clinic; there is no multi-clinic support.
 
-## 5. Create test accounts
+### Optional: sample payments
 
-Choose Patient or Practitioner on the sign-up screen. Patient accounts are automatically included in this single-clinic app. Practitioner accounts remain restricted until an administrator reviews and approves the application; patient and clinic data is not available while approval is pending.
+To fill the Payment Hub with example bills (paid, picked up, pending, failed, refunded and unpaid), first create at least one patient and one doctor or nurse and run `db:seed`, then in the `server` folder:
 
-Run the database setup command after updating the app so MongoDB accepts practitioner applications:
+```bash
+npm run db:seed-payments            # add (or replace) the sample bills
+npm run db:seed-payments -- --remove  # remove them again
+```
 
-Run:- npm run db:setup
+Sample bills are marked as samples and never touch real records.
 
-The administrator can review applications from the Home screen and manage patient, staff, and administrator accounts from the Users tab. Account roles control access to clinic features; deleting an account disables sign-in while retaining linked appointments, prescriptions, payments, and medical records. A user can request a password reset from the login screen; administrators see requests in the Users tab, generate an 8-character temporary password, and share it directly with the user. Temporary passwords expire after one hour and can be used once to set a new password. After updating the server, run `npm run db:setup` from the `server` directory to apply the reset-request schema and index. To create the initial administrator account, use the existing role setup command from a server terminal:
+---
 
-Run:- npm run set-role -- admin@example.com admin
+## Server commands
 
-For testing role changes with the setup command, sign out and sign back in after changing an account's role. Clinix currently represents one clinic; patient signup assumes that single-clinic deployment and does not create a multi-clinic membership.
+Run these in the `server` folder.
 
-## Development Folder overview (Backend and Frontend) (Important)
+| Command | What it does |
+|---|---|
+| `npm run dev` | Starts the API and restarts it when files change |
+| `npm start` | Starts the API (no auto-restart), for a deployed server |
+| `npm run db:setup` | Creates or updates collections, validation rules and indexes |
+| `npm run db:seed` | Adds the starting medicines |
+| `npm run db:seed-payments` | Adds sample payments (`-- --remove` deletes them) |
+| `npm run set-role -- <email> <patient\|staff\|admin> [doctor\|nurse]` | Changes a user's role |
 
-Comments are given in each file for better understanding overall
+## App commands
 
+Run these in the project folder.
 
-- 'server\' contains the API, database setup, and server configuration.
-- 'src\app\' contains the app screens and navigation routes.
-- 'src\context\' contains shared app state, such as authentication.
-- 'src\components\' contains reusable UI components used by screens. (app-tabs.tsx and app-tab-web.tsx Holds the navigation triggers to Home, Appoitnments etc..)
+| Command | What it does |
+|---|---|
+| `npx expo start` | Starts the app's development server |
+| `npx expo lint` | Checks the code for problems |
+| `npx tsc --noEmit` | Type-checks the code |
+
+---
+
+## Hosted version: online server and Android APK
+
+Instead of running the server on your own computer, the API can be hosted online (Render, free plan) and the app installed as an Android APK. Users then only need the APK, with no setup.
+
+### 1. Allow the hosted server into MongoDB Atlas
+Render's free plan has no fixed IP address, so in Atlas open **Network Access → Add IP Address → Allow access from anywhere** (`0.0.0.0/0`). The database is still protected by its username and password.
+
+### 2. Deploy the API on Render
+1. Sign in at [render.com](https://render.com) with GitHub.
+2. Choose **New → Blueprint** and select this repository. Render reads `render.yaml` and creates the `clinix-api` web service.
+3. When asked, paste the MongoDB connection string into `MONGODB_URI`. (`JWT_SECRET` is generated automatically.)
+4. When the deploy finishes, open `https://<your-service>.onrender.com/api/health`. It should show `{"ok":true}`.
+
+The free plan sleeps after about 15 minutes without use; the first request after that takes up to a minute while it wakes.
+
+### 3. Build the APK with EAS
+1. Put your Render address in `eas.json` under `build.preview.env.EXPO_PUBLIC_API_URL` (no trailing slash).
+2. In the project folder:
+   ```bash
+   npx eas-cli@latest login
+   npx eas-cli@latest init
+   npx eas-cli@latest build -p android --profile preview
+   ```
+3. When the build finishes, EAS shows a link and QR code. Open it on an Android phone to download and install the APK (allow "install unknown apps" when asked).
+
+### Running the app against a hosted server during development
+Create a `.env` file in the project folder (not `server`) with `EXPO_PUBLIC_API_URL=https://<your-service>.onrender.com`, then restart `npx expo start`.
+
+---
+
+## Troubleshooting
+
+| Problem | Fix |
+|---|---|
+| Server stops with a MongoDB connection or timeout error | Check `MONGODB_URI`, and in Atlas add your IP under **Network Access** |
+| Server says `Missing required env var` | `server/.env` is missing or a value is empty; see step 4 |
+| App says it **can't reach the server** | Make sure `npm run dev` is running, the phone and computer are on the same Wi-Fi, and the computer's firewall allows Node.js on port 4000 |
+| QR code won't connect | Try `npx expo start --tunnel`, or put both devices on the same network |
+| Changed role but screens didn't change | Sign out and sign back in |
+| A feature fails after pulling updates | Run `npm install` in both folders and `npm run db:setup` in `server` |
+
+---
+
+## Project structure
+
+```
+Medical-managerial-app/
+├── src/
+│   ├── app/          Screens and navigation (Expo Router: every file is a screen)
+│   ├── components/   Reusable UI pieces (app-tabs.tsx holds the tab navigation)
+│   ├── context/      Shared app state, such as sign-in
+│   ├── constants/    Colours, spacing and theme
+│   ├── hooks/        Shared React hooks
+│   └── lib/          API client and formatting helpers
+├── assets/           Images, icons and fonts
+├── server/
+│   ├── src/          API: routes, database connection, sign-in checks
+│   ├── scripts/      Database setup, seeding and role tools
+│   └── .env.example  Template for server settings
+└── app.json          App name, icons and Expo settings
+```
+
+Each file has comments explaining what it does.

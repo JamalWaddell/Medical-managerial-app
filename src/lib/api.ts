@@ -314,7 +314,9 @@ function resolveBaseUrl() {
 }
 
 const BASE_URL = resolveBaseUrl();
-const REQUEST_TIMEOUT_MS = 10_000;
+// A hosted server on a free plan sleeps when idle and can take up to a minute to wake,
+// so allow longer before giving up when the app talks to one.
+const REQUEST_TIMEOUT_MS = process.env.EXPO_PUBLIC_API_URL ? 60_000 : 10_000;
 
 let authToken: string | null = null;
 let onUnauthorized: (() => void) | null = null;

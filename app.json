@@ -8,6 +8,7 @@
     "scheme": "clinix",
     "userInterfaceStyle": "automatic",
     "ios": {
+      "bundleIdentifier": "com.clinix.app",
       "icon": "./assets/images/extras/logo_one-app-icon.png"
     },
     "android": {
@@ -15,7 +16,8 @@
         "backgroundColor": "#E6F4FE",
         "foregroundImage": "./assets/images/extras/logo_one-adaptive-foreground.png"
       },
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "package": "com.clinix.app"
     },
     "web": {
       "output": "static",
@@ -32,15 +34,7 @@
         }
       ],
       "expo-secure-store",
-      "expo-asset",
-      [
-        "expo-image-picker",
-        {
-          "photosPermission": "Allow $(PRODUCT_NAME) to access your photos so you can attach medical documents to your history.",
-          "cameraPermission": "Allow $(PRODUCT_NAME) to use your camera so you can photograph medical documents for your history.",
-          "microphonePermission": false
-        }
-      ]
+      "expo-asset"
     ],
     "experiments": {
       "typedRoutes": true,

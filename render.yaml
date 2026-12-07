@@ -1,0 +1,24 @@
+# Render Blueprint: hosts the Clinix API server for free.
+# In Render: New > Blueprint > pick this repository. You'll be asked for MONGODB_URI.
+services:
+  - type: web
+    name: clinix-api
+    runtime: node
+    plan: free
+    rootDir: server
+    buildCommand: npm ci
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      - key: MONGODB_URI
+        sync: false # paste your MongoDB Atlas connection string when Render asks
+      - key: JWT_SECRET
+        generateValue: true # Render creates a long random secret
+      - key: DB_NAME
+        value: clinix
+      - key: CLINIC_TIMEZONE
+        value: America/Port_of_Spain
+      - key: TRUST_PROXY
+        value: "1"

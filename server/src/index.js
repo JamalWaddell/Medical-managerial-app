@@ -24,6 +24,10 @@ import staffRoutes from "./routes/staff.js";
 
 const app = express();
 
+// Behind a hosting provider's proxy (e.g. Render), trust its forwarded client address
+// so rate limiting counts each real user rather than the proxy.
+if (process.env.TRUST_PROXY) app.set("trust proxy", Number(process.env.TRUST_PROXY) || 1);
+
 // Enable CORS for all routes and parse incoming JSON requests with a size limit of 20kb.
 app.use(cors());
 app.use(express.json({ limit: "20kb" }));
