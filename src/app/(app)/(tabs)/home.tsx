@@ -10,6 +10,7 @@ import { Screen } from '@/components/ui/screen';
 import { UserAvatar } from '@/components/user-avatar';
 import { Spacing, type ThemeColor } from '@/constants/theme';
 import { useAuth } from '@/context/auth';
+import { useTheme } from '@/hooks/use-theme';
 import {
   api,
   errorMessage,
@@ -210,6 +211,7 @@ export default function HomeScreen() {
   // Provide navigation and load dashboard data for the signed-in user.
   const router = useRouter();
   const { user } = useAuth();
+  const theme = useTheme();
   const [nextAppointment, setNextAppointment] = useState<Appointment | null>(null);
   const [appointmentError, setAppointmentError] = useState<string | null>(null);
   const [loadingAppointments, setLoadingAppointments] = useState(true);
@@ -217,7 +219,7 @@ export default function HomeScreen() {
   const [updatesError, setUpdatesError] = useState<string | null>(null);
   const [loadingUpdates, setLoadingUpdates] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [history, setHistory] = useState<{ current: number; past: number; documents: number } | null>(null);
+  const [history, setHistory] = useState<{ current: number; past: number } | null>(null);
   const [historyError, setHistoryError] = useState<string | null>(null);
 
   // Load a patient's own medical history counts for the Medical history card.
@@ -228,7 +230,6 @@ export default function HomeScreen() {
       setHistory({
         current: entries.filter((entry) => entry.status === 'current').length,
         past: entries.filter((entry) => entry.status === 'past').length,
-        documents: entries.reduce((sum, entry) => sum + entry.documents.length, 0),
       });
       setHistoryError(null);
     } catch (err) {
@@ -331,8 +332,13 @@ export default function HomeScreen() {
       }}
       footer={(
         <Button
-          label="View Medical Records"
+          label={user.role === 'patient' ? 'View all medical records' : 'View patient records'}
           variant="primary"
+          accessibilityHint={
+            user.role === 'patient'
+              ? 'Opens your full medical record history'
+              : 'Opens the patient records list'
+          }
           style={styles.recordsButton}
           onPress={() => router.push('/medical-records')}
         />
@@ -383,12 +389,11 @@ export default function HomeScreen() {
                 <ThemedText type="small" themeColor="danger" accessibilityRole="alert">{historyError}</ThemedText>
               ) : history && history.current + history.past > 0 ? (
                 <ThemedText type="small">
-                  {history.current} current · {history.past} past condition{history.past === 1 ? '' : 's'} ·{' '}
-                  {history.documents} document{history.documents === 1 ? '' : 's'}
+                  {history.current} current · {history.past} past condition{history.past === 1 ? '' : 's'}
                 </ThemedText>
               ) : (
                 <ThemedText type="small" themeColor="textSecondary">
-                  Tell the clinic about medical issues you have had or have now, and upload supporting documents.
+                  Tell the clinic about medical issues you have had or have now.
                 </ThemedText>
               )}
               <Button
@@ -400,7 +405,7 @@ export default function HomeScreen() {
           ) : (
             <>
               <ThemedText type="small" themeColor="textSecondary">
-                Look up a patient’s past and current conditions and their supporting documents.
+                Look up a patient’s past and current conditions.
               </ThemedText>
               <Button label="Find a patient" variant="secondary" onPress={() => router.push('/patientHistorySearch')} />
             </>
@@ -423,14 +428,21 @@ export default function HomeScreen() {
               <ThemedText type="small" themeColor="textSecondary">No recent updates. You’re all caught up.</ThemedText>
             )
           ) : (
-            updates.map((update) => (
+            updates.map((update, index) => (
               <Pressable
                 key={update.id}
                 accessibilityRole="button"
                 accessibilityLabel={`${update.title}. ${update.detail}`}
                 accessibilityHint="Opens the related section"
                 onPress={() => openUpdate(update)}
-                style={({ pressed }) => [styles.updateRow, pressed && styles.updatePressed]}>
+                style={({ pressed }) => [
+                  styles.updateRow,
+                  index < updates.length - 1 && {
+                    borderBottomColor: theme.border,
+                    borderBottomWidth: StyleSheet.hairlineWidth,
+                  },
+                  pressed && styles.updatePressed,
+                ]}>
                 <View style={styles.updateHeader}>
                   <ThemedText type="smallBold" style={styles.updateTitle}>{update.title}</ThemedText>
                   <PillBadge label={update.statusLabel} tone={update.tone} />

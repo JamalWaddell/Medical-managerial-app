@@ -26,10 +26,6 @@ export async function requireAuth(req, _res, next) {
     } catch {
       throw httpError(401, "Session expired, please sign in again");
     }
-    // Other signed tokens (such as document links) carry an audience and are never sign-ins.
-    if (payload.aud || typeof payload.sub !== "string" || !ObjectId.isValid(payload.sub)) {
-      throw httpError(401, "Session expired, please sign in again");
-    }
 
     const user = await users().findOne({ _id: new ObjectId(payload.sub) });
     if (!user || user.isActive === false) throw httpError(401, "Account not available");

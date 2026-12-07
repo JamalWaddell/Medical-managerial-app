@@ -1,9 +1,8 @@
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
-import * as WebBrowser from 'expo-web-browser';
 import { useCallback, useState } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
-import { HistoryEntryCard, type UploadSource } from '@/components/medical-history/history-entry-card';
+import { HistoryEntryCard } from '@/components/medical-history/history-entry-card';
 import { HistoryForm } from '@/components/medical-history/history-form';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
@@ -15,19 +14,15 @@ import { useAuth } from '@/context/auth';
 import {
   api,
   errorMessage,
-  type MedicalDocument,
   type MedicalHistoryEntry,
   type MedicalHistoryInput,
   type MedicalHistoryPatient,
 } from '@/lib/api';
 import { confirm, notify } from '@/lib/format';
-import { checkFile, pickDocument, pickPhoto, takePhoto, uploadPickedFile } from '@/lib/medical-history';
 
 /* *******************************************
      Medical History: past and current issues
    ******************************************* */
-
-type CardBusy = { entryId: string; state: { kind: 'upload' } | { kind: 'open' | 'remove'; documentId: string } };
 
 // Patients write and update their own history; staff and administrators open a patient's history read-only.
 export default function MedicalHistoryScreen() {
@@ -44,7 +39,6 @@ export default function MedicalHistoryScreen() {
   // null = no form open, 'new' = adding, otherwise the entry being edited.
   const [editing, setEditing] = useState<'new' | MedicalHistoryEntry | null>(null);
   const [saving, setSaving] = useState(false);
-  const [busy, setBusy] = useState<CardBusy | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -87,61 +81,13 @@ export default function MedicalHistoryScreen() {
   }
 
   async function deleteEntry(entry: MedicalHistoryEntry) {
-    const docs = entry.documents.length;
-    const ok = await confirm(
-      `Delete "${entry.condition}"?`,
-      docs ? `This also permanently deletes its ${docs} attached document${docs === 1 ? '' : 's'}.` : 'This cannot be undone.',
-      'Delete',
-    );
+    const ok = await confirm(`Delete "${entry.condition}"?`, 'This cannot be undone.', 'Delete');
     if (!ok) return;
     try {
       await api.deleteMedicalHistory(entry.id);
       setEntries((current) => current.filter((item) => item.id !== entry.id));
     } catch (err) {
       notify("Couldn't delete", errorMessage(err));
-    }
-  }
-
-  async function upload(entry: MedicalHistoryEntry, source: UploadSource) {
-    try {
-      const file = source === 'file' ? await pickDocument() : source === 'library' ? await pickPhoto() : await takePhoto();
-      if (!file) return;
-      const problem = checkFile(file);
-      if (problem) {
-        notify("Can't upload this file", problem);
-        return;
-      }
-      setBusy({ entryId: entry.id, state: { kind: 'upload' } });
-      replaceEntry(await uploadPickedFile(entry.id, file));
-    } catch (err) {
-      notify('Upload failed', errorMessage(err));
-    } finally {
-      setBusy(null);
-    }
-  }
-
-  async function openDocument(entry: MedicalHistoryEntry, doc: MedicalDocument) {
-    setBusy({ entryId: entry.id, state: { kind: 'open', documentId: doc.id } });
-    try {
-      // The link is signed and expires after a few minutes, so it is fetched fresh every time.
-      const { url } = await api.medicalDocumentLink(entry.id, doc.id);
-      await WebBrowser.openBrowserAsync(url);
-    } catch (err) {
-      notify("Couldn't open the document", errorMessage(err));
-    } finally {
-      setBusy(null);
-    }
-  }
-
-  async function removeDocument(entry: MedicalHistoryEntry, doc: MedicalDocument) {
-    if (!(await confirm(`Remove "${doc.originalName}"?`, 'The file is permanently deleted.', 'Remove'))) return;
-    setBusy({ entryId: entry.id, state: { kind: 'remove', documentId: doc.id } });
-    try {
-      replaceEntry((await api.deleteMedicalDocument(entry.id, doc.id)).entry);
-    } catch (err) {
-      notify("Couldn't remove the document", errorMessage(err));
-    } finally {
-      setBusy(null);
     }
   }
 
@@ -170,10 +116,6 @@ export default function MedicalHistoryScreen() {
         key={entry.id}
         entry={entry}
         editable={editable}
-        busy={busy?.entryId === entry.id ? busy.state : null}
-        onOpenDocument={openDocument}
-        onRemoveDocument={editable ? removeDocument : undefined}
-        onUpload={editable ? upload : undefined}
         onEdit={editable ? (item) => setEditing(item) : undefined}
         onDelete={editable ? deleteEntry : undefined}
       />

@@ -1,4 +1,4 @@
-import { GridFSBucket, MongoClient } from "mongodb";
+import { MongoClient } from "mongodb";
 import { config } from "./config.js";
 
 /* *******************************************
@@ -29,6 +29,3 @@ export const medicationRequests = () => db.collection("medicationRequests");
 export const messages = () => db.collection("messages");
 export const payments = () => db.collection("payments");
 export const medicalHistory = () => db.collection("medicalHistory");
-
-// Patient-uploaded medical documents are stored in the database itself (GridFS), not a third-party service.
-export const medicalDocumentsBucket = () => new GridFSBucket(db, { bucketName: "medicalDocuments" });
