@@ -106,6 +106,12 @@ export default function ChatScreen() {
           accessibilityHint="Opens the directory where you can start a direct chat"
           onPress={() => router.push('/staffDirectory')}
         />
+      ) : user?.role === 'staff' ? (
+        <Button
+          label="Message a patient"
+          accessibilityHint="Search for a patient and start a direct chat"
+          onPress={() => router.push('/patientDirectory')}
+        />
       ) : null}
 
       {!appointmentId && visibleDirectChats.length ? (

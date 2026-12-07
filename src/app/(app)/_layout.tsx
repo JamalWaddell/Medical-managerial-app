@@ -21,6 +21,7 @@ export default function AppLayout() {
       <Stack.Screen name="(appointments)/appointment/[id]" options={{ title: 'Appointment' }} />
       <Stack.Screen name="(chat)/messages" options={{ title: 'Chat' }} />
       <Stack.Screen name="(chat)/staffDirectory" options={{ title: 'Medical Staff' }} />
+      <Stack.Screen name="(chat)/patientDirectory" options={{ title: 'Message a Patient' }} />
       <Stack.Screen name="(appointments)/reschedule/[id]" options={{ title: 'Reschedule' }} />
       <Stack.Screen name="(records)/medical-records" options={{ title: 'Medical Records' }} />
       <Stack.Screen name="(records)/medicalRecords" options={{ title: 'Medical Records' }} />
