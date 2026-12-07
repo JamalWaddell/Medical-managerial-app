@@ -30,6 +30,14 @@ function section(title: string, content: string) {
   return content ? `<section><h2>${escapeHtml(title)}</h2>${content}</section>` : '';
 }
 
+function absoluteFileUri(uri: string) {
+  const parsedUri = uri.startsWith('/') ? new URL(uri, 'file:///') : new URL(uri);
+  if (parsedUri.protocol !== 'file:') {
+    throw new Error('The CliniX logo was not saved as a local file.');
+  }
+  return parsedUri.href;
+}
+
 function buildHtml(record: MedicalRecord, logoUri: string) {
   const patientName = [record.patient?.firstName, record.patient?.lastName].filter(Boolean).join(' ') || 'Patient';
   const clinicianName = [
@@ -117,11 +125,11 @@ export async function exportMedicalRecord(record: MedicalRecord) {
   let logoUri = logoAsset.uri;
 
   if (Platform.OS !== 'web') {
-    await logoAsset.downloadAsync();
-    if (!logoAsset.localUri) {
+    const downloadedLogo = await logoAsset.downloadAsync();
+    if (!downloadedLogo.localUri) {
       throw new Error('The CliniX logo could not be loaded for the medical record.');
     }
-    logoUri = `data:image/png;base64,${await new File(logoAsset.localUri).base64()}`;
+    logoUri = `data:image/png;base64,${await new File(absoluteFileUri(downloadedLogo.localUri)).base64()}`;
   }
 
   const html = buildHtml(record, logoUri);
